@@ -60,7 +60,7 @@
   function track(e, handle, onMove, onEnd) {
     if (busy || e.button !== 0) return;
     e.preventDefault(); e.stopPropagation(); busy=true;
-    handle.setPointerCapture(e.pointerId);
+    try { handle.setPointerCapture(e.pointerId); } catch {}
     const move = ev => onMove(ev);
     const end = ev => {
       handle.removeEventListener('pointermove',move);
@@ -99,7 +99,7 @@
       // Move siblings around the captured element without detaching it.
       const next=draft[draft.findIndex(w=>w.id===item.id)+1];
       grid.insertBefore(el,next ? widgets.get(next.id) : null);
-      grip.setPointerCapture(ev.pointerId);
+      try { grip.setPointerCapture(ev.pointerId); } catch {}
       status.textContent=title(item.id)+' — pozycja '+(to+1);
     }, (_,cancelled) => {
       ghost.remove(); el.classList.remove('widget-placeholder');
@@ -144,7 +144,7 @@
   document.querySelector('[data-dashboard-save]').onclick=async()=>{
     try {
       const response=await fetch(grid.dataset.saveUrl,{method:'POST',headers:{
-        'Content-Type':'application/json','X-CSRFToken':document.querySelector('[name=csrfmiddlewaretoken]').value
+        'Content-Type':'application/json','X-CSRFToken':document.querySelector('[name=csrfmiddlewaretoken]')?.value || 'local'
       },body:JSON.stringify({layout:draft,version})});
       const result=await response.json();
       if (!response.ok) {status.textContent=result.error || 'Błąd zapisu.'; return;}

@@ -19,6 +19,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  scroll-margin-top: 84px;
 }
 .dashboard-grid > [data-widget] > * {
   flex: 1;

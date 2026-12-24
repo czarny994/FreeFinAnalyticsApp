@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bondScenario,
+  bondSchedule,
+  chartData,
+  limitStatus,
+  realValue,
+  wealthChart,
+  xirr,
+} from '../lib/calculations.js';
+import { pln, decimal3, floatformat, formatDatePL } from '../lib/format.js';
+
+test('xirr calculates accurate annualized return for single cashflow pair', () => {
+  const rate = xirr([
+    ['2025-01-01', -10000],
+    ['2026-01-01', 11000],
+  ]);
+  assert.ok(rate !== null);
+  assert.ok(Math.abs(rate - 0.1) < 1e-5, `Expected ~0.10, got ${rate}`);
+});
+
+test('xirr handles multiple flows and rejects invalid sign patterns', () => {
+  const rate = xirr([
+    ['2025-01-01', -5000],
+    ['2025-07-01', -5000],
+    ['2026-01-01', 11000],
+  ]);
+  assert.ok(rate !== null && rate > 0.1 && rate < 0.2);
+  assert.equal(xirr([['2025-01-01', 1000], ['2026-01-01', 2000]]), null);
+});
+
+test('bondSchedule computes capitalized and coupon schedules with tax and exit fee', () => {
+  const cap = bondSchedule(10, 100, [6.5, 6.5], 19, 0, true);
+  assert.equal(cap.principal, 1000);
+  const expectedGross = 1000 * 1.065 * 1.065 - 1000;
+  const expectedTax = expectedGross * 0.19;
+  assert.ok(Math.abs(cap.interest - expectedGross) < 1e-4);
+  assert.equal(cap.fee, 0);
+  assert.ok(Math.abs(cap.net - (1000 + expectedGross - expectedTax)) < 1e-4);
+
+  const zeroYears = bondScenario(5, 100, 5, 0, 19, 50);
+  assert.equal(zeroYears.interest, 0);
+  assert.equal(zeroYears.fee, 0);
+  assert.equal(zeroYears.net, 500);
+});
+
+test('limitStatus verifies 2024-2027 IKE/IKZE limits and rejects negatives', () => {
+  const ike2026 = limitStatus(2026, 'IKE', 10000);
+  assert.equal(ike2026.limit, 28260);
+  assert.equal(ike2026.remaining, 18260);
+  assert.equal(ike2026.excess, 0);
+
+  const ikzeOver = limitStatus(2026, 'IKZE', 12000);
+  assert.equal(ikzeOver.limit, 11304);
+  assert.equal(ikzeOver.remaining, 0);
+  assert.equal(ikzeOver.excess, 696);
+
+  assert.equal(limitStatus(2020, 'IKE', 1000), null);
+  assert.throws(() => limitStatus(2026, 'IKE', -1));
+});
+
+test('realValue adjusts amount using CPI ratio and rejects non-positive indices', () => {
+  assert.equal(realValue(1000, 100, 110), 1100);
+  assert.throws(() => realValue(1000, 0, 110));
+});
+
+test('chartData and wealthChart generate valid SVG geometry', () => {
+  const c = chartData([
+    ['2026-01-01', 10000],
+    ['2026-02-01', 12000],
+  ]);
+  assert.equal(c.points.length, 2);
+  assert.ok(c.path.startsWith('M'));
+
+  const donut = wealthChart([
+    { name: 'A', value: 60, share: 60, color_index: 0 },
+    { name: 'B', value: 40, share: 40, color_index: 1 },
+  ]);
+  assert.equal(donut.segments.length, 2);
+});
+
+test('format helpers format PLN, decimals, and Polish dates accurately', () => {
+  assert.equal(pln(12345.67), '12 345,67');
+  assert.equal(pln(null), '—');
+  assert.equal(decimal3(1.2345), '1,234');
+  assert.equal(floatformat(12.345, 1), '12,3');
+  assert.equal(formatDatePL('2026-04-05'), '05.04.2026');
+});

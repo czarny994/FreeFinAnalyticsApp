@@ -146,16 +146,17 @@
 .finance-explainer summary { color: var(--accent); font-weight: 600; cursor: pointer; padding: 4px 0; }
 .finance-explainer details { border-left: 2px solid var(--accent); padding-left: 12px; margin: 8px 0; }
 
-.dividend-page { display: grid; gap: 16px; }
+.dividend-page { display: grid; gap: 16px; min-width: 0; }
+.dividend-page > * { min-width: 0; }
 .dividend-page .page-intro { margin-bottom: 0; }
-.dividend-filters, .dividend-section-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dividend-filters, .dividend-section-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
 .dividend-filters label { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-weight: 600; font-size: 12px; }
 .dividend-filters input, .dividend-filters select {
   border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px;
   background: var(--surface-subtle); color: var(--ink); font-family: var(--mono); font-size: 12px; width: 105px;
 }
 .dividend-summary, .dividend-section {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; min-width: 0;
 }
 .dividend-summary h2, .dividend-section h2 { margin: 0 0 14px; color: var(--ink); font-size: 16px; }
 .dividend-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }

@@ -41,6 +41,28 @@
   </form>
 </section>
 
+<section class="history-panel history-section">
+  <h2>Limity wpłat IKE / IKZE</h2>
+  <p>Sprawdź pozostały roczny limit wpłat na IKE lub IKZE (lata 2024–2027).</p>
+  <form method="post" class="module-form"><input type="hidden" name="action" value="limit">
+    <p><label>Rok <input type="number" name="year" min="2024" max="2027" required value="<%= today.slice(0, 4) %>"></label></p>
+    <p><label>Konto <select name="kind"><option value="IKE">IKE</option><option value="IKZE">IKZE</option><option value="IKZE działalność">IKZE działalność</option></select></label></p>
+    <p><label>Suma wpłat PLN <input type="number" name="contributions" step="0.01" min="0" required value="0"></label></p>
+    <button class="button button-primary" type="submit">Sprawdź limit</button>
+  </form>
+</section>
+
+<section class="history-panel history-section">
+  <h2>Wartość realna (korekta o inflację)</h2>
+  <p>Przelicz kwotę według wartości indeksu cen z miesiąca wyceny i miesiąca bazowego.</p>
+  <form method="post" class="module-form"><input type="hidden" name="action" value="real">
+    <p><label>Kwota nominalna PLN <input type="number" name="amount" step="0.01" min="0" required value="10000"></label></p>
+    <p><label>Indeks miesiąca wyceny <input type="number" name="payment_index" step="0.01" min="0.01" required value="100"></label></p>
+    <p><label>Indeks miesiąca bazowego <input type="number" name="base_index" step="0.01" min="0.01" required value="105"></label></p>
+    <button class="button button-primary" type="submit">Przelicz</button>
+  </form>
+</section>
+
 <p><a href="https://www.gov.pl/web/rodzina/ike-limit-wplat" target="_blank" rel="noopener">Limity IKE</a> · <a href="https://www.gov.pl/web/rodzina/ikze-limit-wplat" target="_blank" rel="noopener">Limity IKZE</a> · <a href="https://stat.gov.pl/obszary-tematyczne/ceny-handel/wskazniki-cen/" target="_blank" rel="noopener">Wskaźniki GUS</a> · <a href="https://www.obligacjeskarbowe.pl/faq" target="_blank" rel="noopener">Obligacje</a></p>
 </div>
 <%- include('../partials/foot') %>

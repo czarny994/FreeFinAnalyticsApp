@@ -93,8 +93,7 @@
 
 @media (max-width: 860px) {
   .app-sidebar {
-    position: sticky;
-    top: 0;
+    position: static;
     width: 100%;
     padding: 10px 16px;
     flex-direction: row;
@@ -195,4 +194,12 @@
   color: var(--ink-muted);
   font-family: var(--mono);
   font-size: 10px;
+}
+
+@media (max-width: 560px) {
+  .module-square {
+    aspect-ratio: auto;
+    min-height: 200px;
+    gap: 12px;
+  }
 }

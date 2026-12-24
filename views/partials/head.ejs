@@ -8,13 +8,13 @@
   <meta property="og:title" content="<%= typeof pageTitle !== 'undefined' ? pageTitle : 'FreeFinAnalytics · Portfel' %>">
   <meta property="og:description" content="Lokalne śledzenie majątku, analiza portfela XTB, dywidendy i kalkulatory finansowe.">
   <title><%= typeof pageTitle !== 'undefined' ? pageTitle : 'FreeFinAnalytics · Portfel' %></title>
-  <link rel="stylesheet" href="/static/css/app.css?v=5">
+  <link rel="stylesheet" href="/static/css/app.css?v=6">
   <link rel="stylesheet" href="/static/css/history-chart.css?v=5">
-  <link rel="stylesheet" href="/static/css/module-form.css?v=21">
+  <link rel="stylesheet" href="/static/css/module-form.css?v=22">
   <link rel="stylesheet" href="/static/css/wealth-dashboard.css?v=15">
-  <link rel="stylesheet" href="/static/css/sidebar.css?v=5">
+  <link rel="stylesheet" href="/static/css/sidebar.css?v=7">
   <link rel="stylesheet" href="/static/css/allocation.css?v=3">
-  <link rel="stylesheet" href="/static/css/dashboard-editor.css?v=9">
+  <link rel="stylesheet" href="/static/css/dashboard-editor.css?v=10">
 </head>
 <body>
   <aside class="app-sidebar">
@@ -30,16 +30,16 @@
       <a class="sidebar-link <%= activeNav === 'wealth' ? 'is-active' : '' %>" href="/wealth/" <%- activeNav === 'wealth' ? 'aria-current="page"' : '' %>>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Moduły</span>
       </a>
-      <a class="sidebar-link <%= activeNav === 'calculators' ? 'is-active' : '' %>" href="/wealth/calculators/">
+      <a class="sidebar-link <%= activeNav === 'calculators' ? 'is-active' : '' %>" href="/wealth/calculators/" <%- activeNav === 'calculators' ? 'aria-current="page"' : '' %>>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 7h6M9 11h1m4 0h1m-6 4h1m4 0h1m-6 3h1m4 0h1"/></svg><span>Kalkulatory i dane</span>
       </a>
-      <a class="sidebar-link <%= activeNav === 'insights' ? 'is-active' : '' %>" href="/wealth/insights/">
+      <a class="sidebar-link <%= activeNav === 'insights' ? 'is-active' : '' %>" href="/wealth/insights/" <%- activeNav === 'insights' ? 'aria-current="page"' : '' %>>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5m0 15h16M8 16l4-5 3 2 5-7"/></svg><span>Analiza i plan</span>
       </a>
-      <a class="sidebar-link <%= activeNav === 'imports' ? 'is-active' : '' %>" href="/imports/xtb/">
+      <a class="sidebar-link <%= activeNav === 'imports' ? 'is-active' : '' %>" href="/imports/xtb/" <%- activeNav === 'imports' ? 'aria-current="page"' : '' %>>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg><span>Import XTB</span>
       </a>
-      <a class="sidebar-link <%= activeNav === 'dividends' ? 'is-active' : '' %>" href="/dividends/">
+      <a class="sidebar-link <%= activeNav === 'dividends' ? 'is-active' : '' %>" href="/dividends/" <%- activeNav === 'dividends' ? 'aria-current="page"' : '' %>>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18m5-14H9a3 3 0 0 0 0 6h6a3 3 0 0 1 0 6H7"/></svg><span>Dywidendy</span>
       </a>
     </nav>

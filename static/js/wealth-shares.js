@@ -4,6 +4,7 @@
     const name = root.querySelector('[data-center-name]');
     const value = root.querySelector('[data-center-value]');
     const hint = root.querySelector('[data-structure-hint]');
+    if (!name || !value || !hint) return;
     const initial = [name.textContent, value.textContent, hint.textContent];
     let selected = null;
     function show(slice) {
