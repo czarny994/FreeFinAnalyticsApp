@@ -1,0 +1,46 @@
+<%- include('../partials/head', { pageTitle: 'Kalkulatory i dane · FreeFinAnalytics', activeNav: 'calculators' }) %>
+<div class="financial-forms">
+<section class="page-intro"><div><h1>Kalkulatory i dane</h1><p>Obliczenia na podstawie podanych danych. Sprawdź założenia przed użyciem wyniku.</p></div></section>
+<%- include('../partials/financial_dashboard', { return_rows }) %>
+<% if (result) { %>
+<section class="history-panel"><h2>Wynik</h2>
+<% if (action === 'bond') { %><p>Kapitał <%= fmt.pln(result.principal) %> PLN · Odsetki <%= fmt.pln(result.interest) %> PLN · Opłata <%= fmt.pln(result.fee) %> PLN · Netto <%= fmt.pln(result.net) %> PLN</p>
+<% } else if (action === 'return') { %><p><% if (result.rate !== null) { %>XIRR <%= fmt.floatformat(result.rate, 4) %>% rocznie<% } else { %>Brak jednoznacznego wyniku w obsługiwanym zakresie.<% } %></p>
+<% } else if (action === 'limit') { %><p>Limit <%= fmt.pln(result.limit) %> PLN · Pozostało <%= fmt.pln(result.remaining) %> PLN · Przekroczenie <%= fmt.pln(result.excess) %> PLN · <%= fmt.floatformat(result.share, 2) %>%</p>
+<% } else if (action === 'real') { %><p>Wartość w cenach bazowych <%= fmt.pln(result.real) %> PLN</p>
+<% } %></section>
+<% } %>
+<% if (error) { %><div class="alert alert-error"><span class="alert-icon">!</span><div><strong>Nieprawidłowe dane</strong><p><%= error %></p></div></div><% } %>
+
+<section class="history-panel history-section">
+  <h2>Symulacja obligacji</h2>
+  <p>Scenariusz ze stałą stopą i roczną kapitalizacją. Podatek od dodatnich odsetek po opłacie. Warunki konkretnej serii mogą się różnić.</p>
+  <form method="post" class="module-form"><input type="hidden" name="action" value="bond">
+    <p><label>Liczba obligacji <input type="number" name="units" min="1" required value="10"></label></p>
+    <p><label>Cena jednej obligacji PLN <input type="number" name="face" step="0.01" min="0.01" required value="100"></label></p>
+    <p><label>Założone stałe oprocentowanie roczne % <input type="number" name="annual_rate" step="0.01" min="0" max="100" required value="6.5"></label></p>
+    <p><label>Pełne lata kapitalizacji <input type="number" name="years" min="0" max="50" required value="4"></label></p>
+    <p><label>Założona stawka podatku % <input type="number" name="tax_rate" step="0.01" min="0" max="100" value="19"></label></p>
+    <p><label>Łączna opłata wyjścia PLN <input type="number" name="exit_fee" step="0.01" min="0" value="0"></label></p>
+    <p><label>Stopy roczne % (opcjonalnie, po jednej w wierszu) <textarea name="rates" rows="4"></textarea></label></p>
+    <p><label>Odsetki <select name="method"><option value="capitalized">Kapitalizacja roczna</option><option value="coupon">Wypłata roczna bez reinwestycji</option></select></label></p>
+    <button class="button button-primary" type="submit">Oblicz lub zapisz</button>
+  </form>
+</section>
+
+<section class="history-panel history-section">
+  <h2>Stopa zwrotu XIRR</h2>
+  <p>Daty rzeczywiste, rok 365 dni. Wpłaty ujemne, wypłaty dodatnie. Obsługiwany jest jeden zwrot znaku przepływów.</p>
+  <form method="post" class="module-form"><input type="hidden" name="action" value="return">
+    <p><label>Data początkowej inwestycji <input type="date" name="start" required value="2025-01-01"></label></p>
+    <p><label>Data wyceny końcowej <input type="date" name="end" required value="<%= today %>"></label></p>
+    <p><label>Początkowa wpłata PLN <input type="number" name="invested" step="0.01" min="0.01" required value="10000"></label></p>
+    <p><label>Wartość końcowa PLN <input type="number" name="final" step="0.01" min="0" required value="11200"></label></p>
+    <p><label>Dodatkowe przepływy (data,kwota; wpłaty ujemne) <textarea name="flows" rows="4" placeholder="2025-06-01,-2000"></textarea></label></p>
+    <button class="button button-primary" type="submit">Oblicz lub zapisz</button>
+  </form>
+</section>
+
+<p><a href="https://www.gov.pl/web/rodzina/ike-limit-wplat" target="_blank" rel="noopener">Limity IKE</a> · <a href="https://www.gov.pl/web/rodzina/ikze-limit-wplat" target="_blank" rel="noopener">Limity IKZE</a> · <a href="https://stat.gov.pl/obszary-tematyczne/ceny-handel/wskazniki-cen/" target="_blank" rel="noopener">Wskaźniki GUS</a> · <a href="https://www.obligacjeskarbowe.pl/faq" target="_blank" rel="noopener">Obligacje</a></p>
+</div>
+<%- include('../partials/foot') %>

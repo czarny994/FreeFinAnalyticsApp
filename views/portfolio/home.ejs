@@ -1,0 +1,329 @@
+<%- include('../partials/head', { pageTitle: 'Portfel · FreeFinAnalytics', activeNav: 'portfolio', customMainWrap: true }) %>
+<dialog class="module-dialog" aria-labelledby="module-dialog-title">
+  <div class="module-dialog-head">
+    <div><span class="module-form-kicker">MODUŁ MAJĄTKU</span><h2 id="module-dialog-title">Dodaj moduł</h2></div>
+    <button type="button" class="module-dialog-close" data-close-module aria-label="Zamknij">×</button>
+  </div>
+  <div data-module-content></div>
+</dialog>
+
+<header class="top-strip">
+  <div class="page-title-wrap">
+    <h1>Przegląd majątku</h1>
+    <span class="intro-copy">Wycena oparta na ostatnich kompletnych raportach XTB. Dane demonstracyjne w pamięci aplikacji.</span>
+  </div>
+  <div class="top-actions">
+    <div class="dashboard-filters">
+      <button type="button" class="button" data-mask-money aria-pressed="false">Ukryj kwoty</button>
+    </div>
+    <div class="dashboard-toolbar">
+      <button type="button" class="button" data-dashboard-edit>Edytuj dashboard</button>
+      <div data-dashboard-actions hidden>
+        <button type="button" data-dashboard-save>Zapisz</button>
+        <button type="button" data-dashboard-cancel>Anuluj</button>
+        <button type="button" data-dashboard-reset>Przywróć domyślny</button>
+      </div>
+      <span data-dashboard-status role="status" style="font-size:11px; color:var(--ink-muted);"></span>
+    </div>
+    <a class="button button-primary" href="/imports/xtb/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg> Importuj raport
+    </a>
+  </div>
+</header>
+
+<main class="page-wrap page-wrap-dashboard">
+  <% if (typeof messages !== 'undefined' && messages && messages.length) { %>
+    <% for (const message of messages) { %>
+      <div class="flash-message"><span class="flash-dot"></span><%= message %></div>
+    <% } %>
+  <% } %>
+  <script id="dashboard-config" type="application/json"><%- JSON.stringify(dashboard_config) %></script>
+  <form hidden><input type="hidden" name="csrfmiddlewaretoken" value="local"></form>
+
+  <div class="dashboard-grid" data-save-url="/wealth/dashboard/layout/">
+
+    <div data-widget="summary"><section class="wealth-hero">
+      <div class="wealth-hero-top">
+        <span class="wealth-kicker"><span class="wealth-live-dot"></span> PODSUMOWANIE MAJĄTKU</span>
+        <a class="button" href="/wealth/new/" data-open-module style="padding:4px 10px; min-height:28px; font-size:11px;">+ Dodaj moduł</a>
+      </div>
+      <div>
+        <div class="wealth-total-label">Całkowita wartość majątku</div>
+        <% if (wealth.complete) { %>
+        <div class="hero-metric-row">
+          <div class="wealth-total"><%= fmt.pln(wealth.total) %> <span>PLN</span></div>
+          <% if (wealth_delta !== null) { %>
+          <div class="wealth-change <%= wealth_delta < 0 ? 'is-negative' : '' %>">
+            <%= wealth_delta > 0 ? '↗ +' : (wealth_delta < 0 ? '↘ ' : '→ ') %><%= fmt.pln(wealth_delta) %> PLN
+          </div>
+          <% } %>
+        </div>
+        <% if (wealth_delta !== null) { %><span class="wealth-change-caption">Zmiana między ostatnimi wycenami majątku</span><% } %>
+        <% } else { %>
+        <div class="wealth-total">Dane niepełne</div>
+        <p class="wealth-caption">Znane składniki <%= fmt.pln(wealth.subtotal) %> PLN</p>
+        <% } %>
+      </div>
+      <div class="hero-footer-stats">
+        <div class="stat-pill"><small>Rachunki z raportem</small><strong><%= accounts.length %></strong></div>
+        <div class="stat-pill"><small>Pozycje w raportach</small><strong><%= has_data ? fmt.pln(total_position_value) + ' PLN' : '—' %></strong></div>
+        <div class="stat-pill"><small>Gotówka</small><strong><%= complete_total ? fmt.pln(total_cash_value) + ' PLN' : '—' %></strong></div>
+      </div>
+    </section></div>
+
+    <div data-widget="goal"><section class="wealth-goal">
+      <div class="wealth-goal-head">
+        <span class="wealth-kicker">CEL MAJĄTKOWY</span>
+        <% if (goal_progress !== null) { %><strong class="wealth-goal-percent"><%= fmt.floatformat(goal_progress, 1) %>%</strong><% } %>
+      </div>
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; font-family:var(--mono); font-size:11px; margin-bottom:4px;">
+          <span><% if (goal) { %>Cel: <%= fmt.pln(goal.amount_pln) %> PLN<% } else { %>Brak ustalonego celu<% } %></span>
+          <% if (goal_progress !== null) { %><span style="color:var(--green)"><%= goal_progress >= 100 ? '100% zrealizowane' : fmt.floatformat(goal_progress, 0) + '% celu' %></span><% } %>
+        </div>
+        <% if (goal_progress !== null) { %>
+        <div class="wealth-goal-track" role="progressbar" aria-label="Realizacja celu majątkowego" aria-valuenow="<%= goal_bar %>" aria-valuemin="0" aria-valuemax="100">
+          <span style="width:<%= goal_bar %>%"></span>
+        </div>
+        <p><%= goal_progress >= 100 ? 'Cel osiągnięty. Na podstawie ostatnich dostępnych wycen składników.' : 'Postęp według bieżącej wartości majątku.' %></p>
+        <% } else if (goal) { %><p>Postęp dostępny po uzupełnieniu wycen.</p><% } else { %><p>Ustaw kwotę, do której chcesz dojść.</p><% } %>
+      </div>
+      <details class="wealth-goal-edit">
+        <summary><%= goal ? 'Zmień cel' : 'Ustaw cel majątkowy' %></summary>
+        <form method="post" action="/wealth/goal/">
+          <input id="id_goal_amount_pln" name="amount_pln" type="number" step="0.01" min="0.01" required value="<%= goal ? goal.amount_pln : '' %>">
+          <button class="button button-primary" type="submit" style="min-height:30px; padding:4px 10px; font-size:11px;">Zapisz cel</button>
+        </form>
+      </details>
+    </section></div>
+
+    <% if (wealth.components && wealth.components.length) { %>
+    <div data-widget="structure">
+    <section class="wealth-structure">
+      <div class="card-head">
+        <div><span class="wealth-kicker">PODZIAŁ</span><div class="card-title">Struktura majątku</div></div>
+        <% if (wealth.complete) { %><span class="badge-mono"><%= fmt.pln(wealth.total) %> PLN</span><% } %>
+      </div>
+      <% if (structure_chart) { %>
+      <div class="donut-layout" data-structure-donut>
+        <div class="structure-donut">
+          <svg viewBox="195 <%= structure_chart.view_top %> 250 250" role="group" aria-label="Struktura majątku według wartości">
+            <circle class="structure-ring-shadow" cx="320" cy="<%= structure_chart.center %>" r="91" pointer-events="none"/>
+            <% for (const s of structure_chart.segments) { %>
+            <g class="structure-slice wealth-color-<%= s.component.color_index %>" tabindex="0" role="button"
+               data-name="<%= s.component.name %>" data-value="<%= fmt.pln(s.component.value) %> PLN"
+               data-share="<%= fmt.floatformat(s.component.share, 1) %>%"
+               aria-label="<%= s.component.name %> <%= fmt.floatformat(s.component.share, 1) %>%, <%= fmt.pln(s.component.value) %> PLN">
+              <circle class="structure-ring" cx="320" cy="<%= structure_chart.center %>" r="91"
+                pathLength="100" stroke-dasharray="<%= s.share %> 100" stroke-dashoffset="<%= s.offset %>"
+                transform="rotate(-90 320 <%= structure_chart.center %>)"/>
+            </g>
+            <% } %>
+            <g class="structure-center" pointer-events="none" text-anchor="middle">
+              <text x="320" y="<%= structure_chart.center - 9 %>" data-center-name>Majątek</text>
+              <text x="320" y="<%= structure_chart.center + 15 %>" data-center-value><%= fmt.pln(wealth.total) %></text>
+            </g>
+          </svg>
+          <p class="structure-hint" data-structure-hint aria-live="polite">Najedź na wycinek</p>
+        </div>
+        <div class="chart-legend-tech">
+          <% for (const c of wealth.components) { %>
+          <div class="legend-row wealth-color-<%= c.color_index %>">
+            <span><i class="legend-mark"></i><%= c.name %></span>
+            <strong><%= c.share !== null ? fmt.floatformat(c.share, 1) + '%' : '—' %></strong>
+          </div>
+          <% } %>
+        </div>
+      </div>
+      <% } else { %>
+      <div class="wealth-cards">
+        <% for (const c of wealth.components) { %>
+        <article class="wealth-component wealth-color-<%= c.color_index %>">
+          <div class="wealth-component-head">
+            <span class="wealth-component-icon" aria-hidden="true"><%= c.kind === 'xtb' ? '↗' : '▤' %></span>
+            <% if (c.share !== null) { %><span class="wealth-share"><%= fmt.floatformat(c.share, 1) %>%</span><% } %>
+          </div>
+          <h3><% if (c.module) { %><a href="/wealth/<%= c.module.id %>/"><%= c.name %></a><% } else { %><%= c.name %><% } %></h3>
+          <div class="wealth-component-value"><% if (c.value !== null) { %><%= fmt.pln(c.value) %> <small>PLN</small><% } else { %>Brak danych<% } %></div>
+          <div class="wealth-component-date"><%= c.kind === 'xtb' ? 'XTB · ' : '' %><%= c.date ? 'Wycena ' + fmt.formatDatePL(c.date) : 'Brak wyceny' %></div>
+        </article>
+        <% } %>
+      </div>
+      <% } %>
+    </section></div>
+    <% } %>
+
+    <div data-widget="concentration">
+    <section class="wealth-structure concentration-panel">
+      <div class="card-head">
+        <div><span class="wealth-kicker">PORTFEL XTB</span><div class="card-title">Koncentracja XTB</div></div>
+        <span class="badge-mono">100%</span>
+      </div>
+      <%- include('../partials/concentration_chart', { concentration_chart }) %>
+    </section></div>
+
+    <% if (composition && composition.total > 0) { %>
+    <div data-widget="allocation"><article class="allocation-card" data-allocation>
+      <div class="card-head">
+        <div><span class="wealth-kicker">PORTFEL XTB</span><div class="card-title">ETF i akcje</div></div>
+      </div>
+      <div class="donut-layout">
+        <div class="allocation-donut">
+          <svg viewBox="0 0 120 120" aria-label="Udział instrumentów w wartości pozycji XTB" role="group">
+            <circle cx="60" cy="60" r="44" fill="none" stroke="var(--surface-subtle)" stroke-width="15"/>
+            <% composition.groups.forEach((g, idx) => { %>
+            <% if (g.value > 0) { %>
+            <circle class="allocation-segment allocation-<%= idx %>" cx="60" cy="60" r="44" fill="none" stroke-width="15" pathLength="100" stroke-dasharray="<%= g.dash %>" stroke-dashoffset="<%= g.offset %>" transform="rotate(-90 60 60)" tabindex="0" role="button" aria-label="<%= g.name %> <%= fmt.floatformat(g.share, 1) %>%" data-index="<%= idx %>"/>
+            <% } %>
+            <% }) %>
+          </svg>
+          <div class="allocation-center"><strong data-allocation-percent>100%</strong><span data-allocation-name>Pozycje XTB</span></div>
+        </div>
+        <div class="allocation-legend">
+          <% composition.groups.forEach((g, idx) => { %>
+          <button type="button" class="allocation-row" data-index="<%= idx %>" data-name="<%= g.name %>" data-percent="<%= fmt.floatformat(g.share, 1) %>%">
+            <span class="allocation-dot allocation-<%= idx %>"></span><span><%= g.name %></span><strong><%= fmt.floatformat(g.share, 1) %>%</strong>
+            <small><%= fmt.pln(g.value) %> PLN</small>
+          </button>
+          <% }) %>
+        </div>
+      </div>
+    </article></div>
+    <% } %>
+
+    <% if (wealth_points && wealth_points.length) { %>
+    <div data-widget="history"><article class="history-panel history-section">
+      <div class="card-head" style="margin-bottom:6px;">
+        <span class="wealth-kicker">WYKRES CZASOWY</span>
+        <div class="card-title">Wartość całego majątku w czasie</div>
+      </div>
+      <%- include('../partials/wealth_chart', { points: wealth_points, path: wealth_path }) %>
+    </article></div>
+    <% } %>
+
+    <div data-widget="dividends">
+    <article class="dividend-card history-panel">
+      <div class="dividend-card-head">
+        <div><span class="wealth-kicker">WYPŁATY XTB</span><h2>Dywidendy kwartalnie</h2></div>
+        <form method="get" class="dividend-year-form">
+          <label><select name="dividend_year" aria-label="Rok dywidend" onchange="this.form.submit()">
+            <% for (const y of dividend_years) { %><option value="<%= y %>" <%= y === dividend_year ? 'selected' : '' %>><%= y %></option><% } %>
+          </select></label>
+          <noscript><button type="submit">Pokaż</button></noscript>
+        </form>
+      </div>
+      <div class="dividend-bars" aria-label="Dywidendy netto w kwartałach">
+        <% for (const q of dividend_quarters) { %>
+        <div class="dividend-column">
+          <strong><% if (q.count) { %><%= fmt.pln(q.net) %> PLN<% } else if (!q.missing) { %>0 PLN<% } else { %>—<% } %></strong>
+          <div class="dividend-track">
+            <% if (q.count) { %><span class="<%= q.net < 0 ? 'dividend-negative' : '' %>" style="height:<%= q.height %>%"></span><% } %>
+          </div>
+          <span>Q<%= q.number %></span>
+        </div>
+        <% } %>
+      </div>
+      <footer class="dividend-card-footer">
+        <span>Dywidendy netto po podatku</span>
+        <a href="/dividends/?year=<%= dividend_year %>">Historia <span aria-hidden="true">→</span></a>
+      </footer>
+    </article>
+    </div>
+
+    <div data-widget="accounts"><section class="card" aria-label="Szczegóły rachunków i pozycji">
+      <div class="card-head">
+        <div>
+          <span class="wealth-kicker">SZCZEGÓŁY RACHUNKÓW</span>
+          <div class="card-title"><%= has_data ? 'Rachunki XTB (' + accounts.length + ' ' + account_count_label + ')' : 'Wartość XTB' %></div>
+        </div>
+        <% if (has_data) { %><span class="badge-mono">Dane do <%= fmt.formatDatePL(latest) %></span><% } else { %><span class="badge-mono">Oczekuje na import</span><% } %>
+      </div>
+
+      <% if (has_data) { %>
+      <div class="accounts-list">
+        <% for (const item of accounts) { %>
+        <article class="account-card">
+          <div class="account-heading">
+            <div class="account-ident">
+              <span class="account-avatar"><%= item.account.broker.slice(0, 1) %></span>
+              <div><h3><%= item.account.label %></h3><span class="account-source"><%= item.batch.file_name %> · raport <%= fmt.formatDatePL(item.batch.report_date) %></span></div>
+            </div>
+            <div class="account-total">
+              <span>Wartość raportu</span>
+              <strong><%= item.cash_known ? fmt.pln(item.value) + ' PLN' : 'Niepełne' %></strong>
+            </div>
+          </div>
+          <div class="account-stats">
+            <div><span class="stat-label">Wartość pozycji</span><strong><%= fmt.pln(item.position_value) %> <small>PLN</small></strong></div>
+            <div><span class="stat-label">Gotówka</span><strong><% if (item.cash_known) { %><%= fmt.pln(item.cash) %> <small>PLN</small><% } else { %><em>Brak w raporcie</em><% } %></strong></div>
+            <div><span class="stat-label">Data raportu</span><strong><%= fmt.formatDatePL(item.batch.report_date) %></strong></div>
+            <div><span class="stat-label">Otwarte pozycje</span><strong><%= item.positions.length %></strong></div>
+          </div>
+          <% if (item.positions.length) { %>
+          <div class="table-shell">
+            <table class="positions-table">
+              <thead><tr><th>Instrument</th><th>Ilość</th><th>Cena bieżąca</th><th>Wartość (PLN)</th><th>Wynik (PLN)</th></tr></thead>
+              <tbody>
+                <% for (const p of item.positions) { %>
+                <tr>
+                  <td>
+                    <div class="instrument-cell">
+                      <img class="instrument-icon" src="<%= p.icon_url %>" alt="<%= p.icon_label %>" title="<%= p.icon_label %>" loading="lazy">
+                      <span class="instrument-name"><strong><%= p.ticker %></strong><small><%= p.instrument || 'Instrument' %></small></span>
+                    </div>
+                  </td>
+                  <td class="numeric-strong"><%= fmt.decimal3(p.volume) %></td>
+                  <td class="numeric-strong"><%= fmt.decimal3(p.current_price) %> <%= p.currency %></td>
+                  <td class="numeric-strong"><%= fmt.pln(p.market_value_pln) %></td>
+                  <td class="<%= p.net_profit_pln >= 0 ? 'positive' : 'negative' %>"><%= p.net_profit_pln >= 0 ? '+' : '' %><%= fmt.pln(p.net_profit_pln) %></td>
+                </tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+          <% } else { %>
+          <div class="account-empty"><span class="empty-check">✓</span>Raport nie zawiera otwartych pozycji na tym rachunku.</div>
+          <% } %>
+        </article>
+        <% } %>
+      </div>
+      <% } else { %>
+      <section class="empty-state">
+        <div class="empty-copy"><span class="empty-kicker">GOTOWI, KIEDY TY JESTEŚ</span><h2>Twój portfel zaczyna się od danych</h2><p>Zaimportuj pełny raport XTB, a pokażemy rachunki, pozycje i gotówkę dokładnie tak, jak widnieją w źródle.</p><a class="button button-primary" href="/imports/xtb/">Wybierz raport XTB <span aria-hidden="true">→</span></a></div>
+      </section>
+      <% } %>
+    </section></div>
+
+    <% if (wealth_points && wealth_points.length) { %>
+    <div data-widget="returns">
+      <article class="history-panel history-section returns-panel">
+        <div class="card-head">
+          <div><span class="wealth-kicker">EFEKTYWNOŚĆ</span><div class="card-title">Wynik i stopa zwrotu</div></div>
+          <a href="/wealth/calculators/" class="badge-mono" style="text-decoration:none; color:var(--accent);">Szczegóły →</a>
+        </div>
+        <div class="returns-grid">
+        <% if (return_rows && return_rows.length) { %>
+        <% for (const r of return_rows) { %>
+        <section class="returns-card">
+          <h3><%= r.name %></h3><small><%= fmt.formatDatePL(r.date) %></small>
+          <% if (r.valid) { %>
+          <div class="returns-metric">
+            <span>Wynik finansowy</span><strong class="<%= r.profit < 0 ? 'returns-loss' : '' %>"><%= fmt.pln(r.profit) %> PLN</strong>
+            <div class="finance-track" role="img" aria-label="Wynik <%= fmt.pln(r.profit) %> PLN"><i class="<%= r.profit < 0 ? 'finance-loss' : '' %>" style="width:<%= r.width %>%"></i></div>
+          </div>
+          <div class="returns-metric">
+            <span>Stopa zwrotu · XIRR</span><strong><% if (r.rate !== null) { %><%= fmt.floatformat(r.rate, 2) %>%<% } else { %>—<% } %></strong>
+            <% if (r.rate !== null) { %><div class="finance-track finance-rate" role="img" aria-label="XIRR <%= fmt.floatformat(r.rate, 2) %>%"><i class="<%= r.rate < 0 ? 'finance-loss' : '' %>" style="width:<%= r.rate_width %>%"></i></div><% } %>
+          </div>
+          <p>Wartość <%= fmt.pln(r.value) %> PLN · Wpłaty netto <%= fmt.pln(r.paid) %> PLN</p>
+          <% } else { %><p>Wartość <%= fmt.pln(r.value) %> PLN · Przepływy wymagają uzgodnienia.</p><% } %>
+        </section>
+        <% } %>
+        <% } else { %><p style="color:var(--ink-muted);">Brak kompletnych raportów i sald XTB.</p><% } %>
+        </div>
+      </article>
+    </div>
+    <% } %>
+
+  </div>
+<%- include('../partials/foot') %>

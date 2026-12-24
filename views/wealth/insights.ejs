@@ -1,0 +1,77 @@
+<%- include('../partials/head', { pageTitle: 'Analiza i plan · FreeFinAnalytics', activeNav: 'insights' }) %>
+<div class="financial-forms">
+<section class="page-intro"><div><div class="eyebrow">MAJĄTEK</div><h1>Analiza i plan</h1><p class="intro-copy">Alokacja, koncentracja, cele i oszczędności na podstawie zapisanych danych.</p></div></section>
+<section class="history-panel history-section allocation-plan-panel">
+<h2>Alokacja i plan</h2>
+<% if (!complete) { %><p>Niepełne wyceny. Udziały będą dostępne po uzupełnieniu danych.</p><% } %>
+<% if (error) { %><p class="module-submit-error" role="alert"><%= error %></p><% } %>
+<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Klasa</th><th>Wartość PLN</th><th>Udział</th><th>Cel</th><th>Odchylenie p.p.</th></tr></thead><tbody>
+<% for (const r of rows) { %><tr><td><%= r.name %></td><td><%= fmt.pln(r.value) %></td><td><%= r.share !== null ? fmt.floatformat(r.share, 1) + '%' : '—' %></td><td><%= r.target || '—' %></td><td><%= r.difference !== null ? fmt.floatformat(r.difference, 1) : '—' %></td></tr><% } %>
+</tbody></table></div>
+<form method="post" class="module-form"><input type="hidden" name="action" value="plan">
+  <p><label>Akcje % <input type="number" name="stocks" step="0.1" min="0" max="100" required value="<%= plan.stocks || '' %>"></label></p>
+  <p><label>Obligacje % <input type="number" name="bonds" step="0.1" min="0" max="100" required value="<%= plan.bonds || '' %>"></label></p>
+  <p><label>Gotówka % <input type="number" name="cash" step="0.1" min="0" max="100" required value="<%= plan.cash || '' %>"></label></p>
+  <p><label>Pozostałe % <input type="number" name="other" step="0.1" min="0" max="100" required value="<%= plan.other || '' %>"></label></p>
+  <p><label>Tolerancja (punkty procentowe) <input type="number" name="tolerance" step="0.1" min="0" max="100" required value="<%= plan.tolerance || '5' %>"></label></p>
+  <button class="button button-primary" type="submit">Zapisz plan</button>
+</form>
+<details><summary>Przypisz klasę składnikowi</summary>
+<form method="post" class="module-form"><input type="hidden" name="action" value="class">
+  <p><label>Składnik <input type="text" name="component" maxlength="160" required></label></p>
+  <p><label>Klasa <select name="category"><% for (const cls of assetClasses) { %><option value="<%= cls %>"><%= cls %></option><% } %></select></label></p>
+  <button class="button button-secondary" type="submit">Zapisz klasę</button>
+</form>
+<% for (const c of components) { %><p><%= c.name %> · <%= c.category %></p><% } %></details>
+</section>
+
+<section class="history-panel history-section"><h2>Cele z terminem</h2>
+<% if (targets && targets.length) { %>
+  <% for (const t of targets) { %><p><strong><%= t.name %></strong> · <%= fmt.pln(t.amount) %> PLN · <%= t.deadline || 'Bez terminu' %> · <%= t.progress !== null ? fmt.floatformat(t.progress, 1) + '%' : 'Brak pełnej wyceny' %></p><% } %>
+<% } else { %><p>Brak dodatkowych celów.</p><% } %>
+<form method="post" class="module-form"><input type="hidden" name="action" value="goal">
+  <p><label>Nazwa celu <input type="text" name="name" maxlength="100" required></label></p>
+  <p><label>Kwota docelowa PLN <input type="number" name="amount" step="0.01" min="0.01" required></label></p>
+  <p><label>Termin <input type="date" name="deadline"></label></p>
+  <button class="button button-primary" type="submit">Dodaj cel</button>
+</form></section>
+
+<section class="history-panel history-section"><h2>Koncentracja XTB</h2><p>Ostatnie kompletne raporty, udział w wartości pozycji XTB według symbolu i waluty.</p>
+<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Symbol</th><th>Waluta</th><th>PLN</th><th>Udział</th></tr></thead><tbody>
+<% if (concentration && concentration.length) { %>
+  <% for (const r of concentration) { %><tr><td><%= r.ticker %></td><td><%= r.currency %></td><td><%= fmt.pln(r.value) %></td><td><%= fmt.floatformat(r.share, 1) %>%</td></tr><% } %>
+<% } else { %><tr><td colspan="4">Brak pozycji.</td></tr><% } %>
+</tbody></table></div></section>
+
+<section class="history-panel history-section"><h2>Oszczędności</h2><p>Wpłaty minus wypłaty na podstawie uzgodnionych raportów XTB w PLN. Transfery własne mogą wpływać na wynik.</p>
+<% if (monthly_average !== null) { %><div class="savings-tile"><span>Średnia miesięczna · <%= month_count %> miesięcy z danymi</span><strong class="<%= monthly_average < 0 ? 'savings-negative' : '' %>"><%= fmt.pln(monthly_average) %> <small>PLN</small></strong></div><% } %>
+<h3>Rocznie</h3>
+<div class="savings-bars">
+<% if (savings_years && savings_years.length) { %>
+  <% for (const y of savings_years) { %><div class="savings-column">
+    <strong class="<%= y.net < 0 ? 'savings-negative' : '' %>"><%= fmt.pln(y.net) %> <small>PLN</small></strong>
+    <div class="savings-bar-track"><i class="<%= y.net < 0 ? 'negative' : '' %>" style="height:<%= y.height %>%"></i></div><span><%= y.year %></span>
+  </div><% } %>
+<% } else { %><p>Brak przepływów PLN.</p><% } %>
+</div>
+<div class="savings-averages">
+<h4>Średnia miesięczna według roku</h4>
+<div class="savings-averages-grid">
+<% for (const y of savings_years) { %>
+<article class="savings-average-card">
+  <span class="savings-average-year"><%= y.year %></span>
+  <strong class="<%= y.average < 0 ? 'savings-negative' : '' %>"><%= fmt.pln(y.average) %> <small>PLN/mies.</small></strong>
+</article>
+<% } %>
+</div></div>
+<details class="savings-months"><summary>Miesięcznie</summary>
+<div class="savings-bars">
+<% if (savings && savings.length) { %>
+  <% for (const m of savings) { %><div class="savings-column">
+    <strong class="<%= m.net < 0 ? 'savings-negative' : '' %>"><%= fmt.pln(m.net) %> <small>PLN</small></strong>
+    <div class="savings-bar-track"><i class="<%= m.net < 0 ? 'negative' : '' %>" style="height:<%= m.height %>%"></i></div><span><%= fmt.formatMonthYearPL(m.date) %></span>
+  </div><% } %>
+<% } else { %><p>Brak przepływów PLN.</p><% } %>
+</div></details></section>
+</div>
+<%- include('../partials/foot') %>

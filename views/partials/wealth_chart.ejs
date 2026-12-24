@@ -1,0 +1,22 @@
+<% if (points && points.length) { %>
+<div class="history-chart-wrap" data-history-chart data-wealth-chart>
+  <div class="history-plot">
+    <svg class="history-chart" viewBox="0 0 1000 240" role="group" aria-label="Historia wartości">
+      <defs><linearGradient id="wealth-area-gradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#38bdf8" stop-opacity=".25"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>
+      <g class="wealth-grid" aria-hidden="true"></g>
+      <g class="wealth-areas" aria-hidden="true"></g>
+      <path class="chart-line" d="<%= path %>"/>
+      <% for (const point of points) { %>
+      <g class="chart-marker" tabindex="0" role="button" aria-label="<%= point.date_time %> · <%= fmt.pln(point.value) %> PLN" data-amount="<%= point.value %>" data-iso="<%= point.iso_date %>" data-date="<%= point.date_time %>" data-value="<%= fmt.pln(point.value) %> PLN">
+        <title><%= point.date_time %> · <%= fmt.pln(point.value) %> PLN</title>
+        <circle class="chart-hit" cx="<%= point.x %>" cy="<%= point.y %>" r="13"/>
+        <circle class="chart-point" cx="<%= point.x %>" cy="<%= point.y %>" r="4"/>
+      </g>
+      <% } %>
+    </svg>
+    <div class="history-tooltip" hidden aria-hidden="true"><span></span><strong></strong></div>
+  </div>
+</div>
+<% } else { %>
+<p>Brak pełnych danych do wykresu.</p>
+<% } %>

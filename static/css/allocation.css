@@ -1,0 +1,35 @@
+.allocation-card {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.allocation-card h2 { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.allocation-donut { position: relative; width: 124px; flex-shrink: 0; }
+.allocation-donut svg { display: block; width: 100%; }
+.allocation-segment { cursor: pointer; transition: stroke-width .15s, opacity .15s; outline: none; }
+.allocation-segment.is-active, .allocation-segment:focus-visible { stroke-width: 18; }
+.allocation-segment.allocation-0 { stroke: var(--accent); }
+.allocation-segment.allocation-1 { stroke: var(--green); }
+.allocation-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.allocation-center strong { font-family: var(--mono); font-size: 15px; font-weight: 700; color: #ffffff; }
+.allocation-center span { font-size: 9px; color: var(--ink-muted); text-align: center; }
+.allocation-legend { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.allocation-row {
+  display: grid; grid-template-columns: 8px 1fr auto; align-items: center; gap: 3px 8px;
+  padding: 6px 9px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-card);
+  color: var(--ink-muted); font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+}
+.allocation-row strong { font-family: var(--mono); color: #ffffff; }
+.allocation-row.is-active, .allocation-row:hover, .allocation-row:focus-visible {
+  background: var(--surface-subtle); border-color: var(--accent);
+}
+.allocation-row small { grid-column: 2 / 4; color: var(--ink-muted); font-family: var(--mono); font-size: 10px; }
+.allocation-dot { width: 8px; height: 8px; border-radius: 2px; }
+.allocation-dot.allocation-0 { background: var(--accent); }
+.allocation-dot.allocation-1 { background: var(--green); }

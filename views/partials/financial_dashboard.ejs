@@ -1,0 +1,24 @@
+<section class="history-panel history-section">
+  <h2>Wynik i stopa zwrotu</h2>
+  <p class="finance-legend"><i></i> Wynik PLN <i class="rate-key"></i> Stopa XIRR % <i class="loss-key"></i> Wartość ujemna</p>
+  <div class="finance-explainer">
+    <p>Podsumowanie ostatnich kompletnych raportów XTB. Wynik to bieżąca wartość rachunku pomniejszona o wpłaty netto.</p>
+    <details><summary>Co oznacza XIRR?</summary><p>XIRR to roczna stopa zwrotu uwzględniająca kwoty i daty wpłat oraz wypłat. Pozwala ocenić wynik przy nieregularnych przepływach.</p></details>
+  </div>
+  <% if (return_rows && return_rows.length) { %>
+    <% for (const r of return_rows) { %>
+      <article class="finance-limit"><h3><%= r.name %> · <%= fmt.formatDatePL(r.date) %></h3>
+        <% if (r.valid) { %>
+          <strong><%= fmt.pln(r.profit) %> PLN</strong> · <% if (r.rate !== null) { %>XIRR <%= fmt.floatformat(r.rate, 2) %>%<% } else { %>XIRR niedostępny<% } %>
+          <small>Wynik PLN</small><div class="finance-track"><i class="<%= r.profit < 0 ? 'finance-loss' : '' %>" style="width:<%= r.width %>%"></i></div>
+          <% if (r.rate !== null) { %><small>Stopa zwrotu XIRR %</small><div class="finance-track finance-rate"><i class="<%= r.rate < 0 ? 'finance-loss' : '' %>" style="width:<%= r.rate_width %>%"></i></div><% } %>
+          <p>Wartość <%= fmt.pln(r.value) %> PLN · Wpłaty netto <%= fmt.pln(r.paid) %> PLN</p>
+        <% } else { %>
+          <p>Wartość <%= fmt.pln(r.value) %> PLN · Przepływy wymagają uzgodnienia.</p>
+        <% } %>
+      </article>
+    <% } %>
+  <% } else { %>
+    <p>Brak kompletnych raportów i sald.</p>
+  <% } %>
+</section>

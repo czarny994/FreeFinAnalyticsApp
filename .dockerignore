@@ -1,0 +1,11 @@
+node_modules
+data
+dist
+.git
+.env
+.runtime
+.aistudio
+bun.lock
+*.log
+*.zip
+*.tar.gz

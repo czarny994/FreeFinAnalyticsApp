@@ -1,0 +1,743 @@
+import 'dotenv/config';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import multer from 'multer';
+import * as fmt from './lib/format.js';
+import {
+  bondScenario,
+  bondSchedule,
+  chartData,
+  limitStatus,
+  realValue,
+  wealthChart,
+  xirr,
+} from './lib/calculations.js';
+import {
+  ASSET_CLASSES,
+  DEFAULT_WIDGETS,
+  classifyComponent,
+  getAccountReturns,
+  getAccountsSummary,
+  getConcentrations,
+  getDividendSummary,
+  getQuarterlyDividends,
+  getSavingsSeries,
+  getStorePath,
+  instrumentComposition,
+  moduleHistory,
+  persistStore,
+  saveValuation,
+  stateOn,
+  store,
+  todayISO,
+  totalHistory,
+  validateLayout,
+} from './lib/store.js';
+import { analyzeXtbBuffer } from './lib/xtb.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+const HOST = '0.0.0.0';
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+
+app.use('/static', express.static(path.join(__dirname, 'static')));
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '5mb' }));
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
+
+app.use((req, res, next) => {
+  res.locals.fmt = fmt;
+  res.locals.appEnv = process.env.ANALIZATOR_ENV || 'development';
+  res.locals.projectOrigin = 'FreeFinAnalytics/czarny994';
+  res.locals.projectAuthor = 'czarny994';
+  res.locals.messages = [];
+  if (req.query.msg) {
+    res.locals.messages = [String(req.query.msg)];
+  }
+  next();
+});
+
+app.get('/healthz', (req, res) => {
+  res.status(200).json({ status: 'ok', uptime: Math.round(process.uptime()) });
+});
+
+// Portfolio dashboard
+app.get('/', (req, res) => {
+  const today = todayISO();
+  const currentYear = Number(today.slice(0, 4));
+  const rawYear = String(req.query.dividend_year || '');
+  const dividendYear =
+    /^\d{4}$/.test(rawYear) && Number(rawYear) >= 1900 && Number(rawYear) <= 2100
+      ? Number(rawYear)
+      : currentYear;
+
+  const yearSet = new Set([currentYear, dividendYear]);
+  for (const tx of store.transactions) {
+    if (tx.type === 'DIVIDEND') yearSet.add(Number(tx.transaction_date.slice(0, 4)));
+  }
+  const dividendYears = [...yearSet].sort((a, b) => b - a);
+  const dividendQuarters = getQuarterlyDividends(dividendYear);
+
+  const wealth = stateOn(today);
+  const wealthRows = totalHistory();
+  const { points: wealthPoints, path: wealthPath } = chartData(wealthRows);
+
+  const goal = store.goal;
+  const goalProgress =
+    goal && goal.amount_pln > 0 && wealth.complete ? (wealth.total / goal.amount_pln) * 100 : null;
+  const goalBar =
+    goalProgress !== null ? Math.min(Math.max(goalProgress, 0), 100).toFixed(4) : '0';
+
+  let wealthDelta = null;
+  if (
+    wealthRows.length >= 2 &&
+    wealthRows[wealthRows.length - 1][1] !== null &&
+    wealthRows[wealthRows.length - 2][1] !== null
+  ) {
+    wealthDelta = wealthRows[wealthRows.length - 1][1] - wealthRows[wealthRows.length - 2][1];
+  }
+
+  wealth.components.forEach((c, index) => {
+    c.color_index = index % 6;
+    c.share = wealth.complete && wealth.total > 0 ? (c.value / wealth.total) * 100 : null;
+    c.share_css = c.share !== null ? c.share.toFixed(4) : '0';
+  });
+
+  const structureChart = wealth.complete ? wealthChart(wealth.components) : null;
+
+  const concentrations = getConcentrations();
+  const concentrationComponents = concentrations.map((r, i) => ({
+    name: `${r.name} · ${r.ticker}`,
+    value: r.value,
+    share: r.share,
+    ticker: r.ticker,
+    color_index: i % 6,
+  }));
+  const concentrationChart = wealthChart(concentrationComponents);
+  if (concentrationChart) {
+    for (const seg of concentrationChart.segments) {
+      const share = Number(seg.share);
+      const ticker = seg.component.ticker;
+      const angle = ((Math.abs(Number(seg.offset)) + share / 2) * 2 * Math.PI) / 100 - Math.PI / 2;
+      seg.label =
+        share >= Math.max(8, ticker.length * 1.5) && ticker.length <= 8 ? ticker : '';
+      seg.label_x = (320 + 91 * Math.cos(angle)).toFixed(2);
+      seg.label_y = (concentrationChart.center + 91 * Math.sin(angle)).toFixed(2);
+    }
+  }
+
+  const accSummary = getAccountsSummary();
+  const composition = instrumentComposition(accSummary.accounts);
+  const returnRows = getAccountReturns();
+
+  const dashboardConfig = {
+    layout: store.dashboardLayout.layout,
+    version: store.dashboardLayout.version,
+    widgets: DEFAULT_WIDGETS,
+  };
+
+  res.render('portfolio/home', {
+    dashboard_config: dashboardConfig,
+    wealth,
+    wealth_delta: wealthDelta,
+    wealth_points: wealthPoints,
+    wealth_path: wealthPath,
+    goal,
+    goal_progress: goalProgress,
+    goal_bar: goalBar,
+    structure_chart: structureChart,
+    concentration_chart: concentrationChart,
+    composition,
+    dividend_year: dividendYear,
+    dividend_years: dividendYears,
+    dividend_quarters: dividendQuarters,
+    return_rows: returnRows,
+    ...accSummary,
+    account_count_label: fmt.accountCountLabel(accSummary.accounts.length),
+  });
+});
+
+// Save dashboard layout
+app.post('/wealth/dashboard/layout/', (req, res) => {
+  try {
+    const layout = validateLayout(req.body.layout);
+    const version = Number(req.body.version);
+    if (version !== store.dashboardLayout.version) {
+      return res
+        .status(409)
+        .json({ error: 'Układ zmieniono w innej karcie. Odśwież stronę.' });
+    }
+    store.dashboardLayout.layout = layout;
+    store.dashboardLayout.version += 1;
+    persistStore();
+    return res.json({ version: store.dashboardLayout.version });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Nieprawidłowy układ.' });
+  }
+});
+
+// Set wealth goal
+app.post('/wealth/goal/', (req, res) => {
+  const raw = String(req.body.amount_pln || '').replace(',', '.');
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.redirect(
+      '/?msg=' +
+        encodeURIComponent(
+          'Podaj dodatnią kwotę celu w PLN, z maksymalnie dwoma miejscami po przecinku.'
+        )
+    );
+  }
+  store.goal = { amount_pln: Math.round(amount * 100) / 100 };
+  persistStore();
+  return res.redirect('/?msg=' + encodeURIComponent('Cel majątkowy zapisany.'));
+});
+
+// Wealth modules list
+app.get('/wealth/', (req, res) => {
+  const query = String(req.query.q || '').trim();
+  const qLower = query.toLowerCase();
+
+  let modules = [...store.modules]
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+    .map((mod) => {
+      const hist = moduleHistory(mod);
+      const latest = hist.length ? hist[hist.length - 1] : null;
+      const change =
+        hist.length >= 2 ? latest.amount_pln - hist[hist.length - 2].amount_pln : null;
+      const values = hist.slice(-30).map((v) => v.amount_pln);
+      let spark = '';
+      if (values.length) {
+        const low = Math.min(...values);
+        const high = Math.max(...values);
+        const coords = values.map((val, i) => {
+          const x = values.length === 1 ? 80 : 4 + (152 * i) / (values.length - 1);
+          const y = high === low ? 26 : 46 - (40 * (val - low)) / (high - low);
+          return `${x.toFixed(2)} ${y.toFixed(2)}`;
+        });
+        spark = 'M' + coords.join(' L');
+      }
+      return {
+        name: mod.name,
+        url: `/wealth/${mod.id}/`,
+        archived: Boolean(mod.archived_on),
+        latest,
+        change,
+        spark,
+        count: hist.length,
+      };
+    });
+
+  if (qLower) {
+    modules = modules.filter((m) => m.name.toLowerCase().includes(qLower));
+  }
+
+  let instruments = [];
+  if (qLower) {
+    const seen = new Set();
+    for (const batch of store.importBatches) {
+      for (const p of batch.positions) {
+        if (
+          p.ticker.toLowerCase().includes(qLower) ||
+          (p.instrument || '').toLowerCase().includes(qLower)
+        ) {
+          const key = `${p.ticker}||${p.instrument}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            instruments.push({ ticker: p.ticker, instrument: p.instrument });
+          }
+        }
+      }
+    }
+    instruments = instruments.slice(0, 50);
+  }
+
+  res.render('wealth/list', { modules, query, instruments });
+});
+
+// Create wealth module
+app.get('/wealth/new/', (req, res) => {
+  const modal = req.query.modal === '1' || req.get('X-Requested-With') === 'XMLHttpRequest';
+  const viewData = {
+    formAction: '/wealth/new/',
+    includeValuation: true,
+    modal,
+    values: { valuation_date: todayISO() },
+    error: null,
+    today: todayISO(),
+  };
+  if (modal) {
+    return res.render('partials/module_form_fields', viewData);
+  }
+  return res.render('wealth/form', { ...viewData, title: 'Dodaj moduł' });
+});
+
+app.post('/wealth/new/', upload.none(), (req, res) => {
+  const isAjax = req.get('X-Requested-With') === 'XMLHttpRequest';
+  const name = String(req.body.name || '').trim();
+  const description = String(req.body.description || '').trim();
+  const valuationDate = String(req.body.valuation_date || todayISO()).trim();
+  const amountRaw = String(req.body.amount_pln || '').replace(',', '.');
+  const note = String(req.body.note || '').trim();
+
+  let error = null;
+  if (!name) {
+    error = 'Nazwa modułu jest wymagana.';
+  } else if (
+    store.modules.some(
+      (m) => !m.archived_on && m.name.toLowerCase() === name.toLowerCase()
+    )
+  ) {
+    error = 'Aktywny moduł o takiej nazwie już istnieje.';
+  }
+
+  if (!error) {
+    const newMod = {
+      id: store.nextModuleId++,
+      name,
+      description,
+      active_from: valuationDate,
+      archived_on: null,
+      valuations: [],
+    };
+    try {
+      saveValuation(newMod, {
+        valuation_date: valuationDate,
+        amount_pln: Number(amountRaw),
+        note,
+      });
+      store.modules.push(newMod);
+      persistStore();
+      if (isAjax) return res.json({ ok: true });
+      return res.redirect(`/wealth/${newMod.id}/`);
+    } catch (err) {
+      error = err.message;
+    }
+  }
+
+  const viewData = {
+    formAction: '/wealth/new/',
+    includeValuation: true,
+    modal: isAjax,
+    values: { name, description, valuation_date: valuationDate, amount_pln: amountRaw, note },
+    error,
+    today: todayISO(),
+  };
+  if (isAjax) {
+    return res.render('partials/module_form_fields', viewData);
+  }
+  return res.render('wealth/form', { ...viewData, title: 'Dodaj moduł' });
+});
+
+// Financial calculators
+app.all('/wealth/calculators/', (req, res) => {
+  let action = null;
+  let result = null;
+  let error = null;
+
+  if (req.method === 'POST') {
+    action = String(req.body.action || '');
+    try {
+      if (action === 'bond') {
+        const units = Number(req.body.units);
+        const face = Number(String(req.body.face || '').replace(',', '.'));
+        const annualRate = Number(String(req.body.annual_rate || '').replace(',', '.'));
+        const years = Number(req.body.years);
+        const taxRate = Number(String(req.body.tax_rate || '19').replace(',', '.'));
+        const exitFee = Number(String(req.body.exit_fee || '0').replace(',', '.'));
+        const method = req.body.method || 'capitalized';
+        const rawRates = String(req.body.rates || '').trim();
+        let rates = null;
+        if (rawRates) {
+          rates = rawRates
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .map((l) => Number(l.replace(',', '.')));
+          if (rates.length !== years) {
+            throw new Error('Podaj jedną stopę 0–100 na każdy rok kapitalizacji.');
+          }
+        } else if (years > 0) {
+          rates = Array(years).fill(annualRate);
+        }
+        result = rates
+          ? bondSchedule(units, face, rates, taxRate, exitFee, method === 'capitalized')
+          : bondScenario(units, face, annualRate, 0, taxRate, exitFee);
+      } else if (action === 'return') {
+        const start = String(req.body.start || '');
+        const end = String(req.body.end || '');
+        const invested = Number(String(req.body.invested || '').replace(',', '.'));
+        const finalVal = Number(String(req.body.final || '').replace(',', '.'));
+        if (!start || !end || end <= start) {
+          throw new Error('Data końcowa musi być późniejsza.');
+        }
+        const extraFlows = [];
+        const rawFlows = String(req.body.flows || '').trim();
+        if (rawFlows) {
+          for (const line of rawFlows.split(/\r?\n/)) {
+            if (!line.trim()) continue;
+            const [day, amountStr] = line.split(',');
+            const d = (day || '').trim();
+            const val = Number((amountStr || '').trim());
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(val)) {
+              throw new Error('Użyj formatu YYYY-MM-DD,kwota w każdym wierszu.');
+            }
+            if (d < start || d > end) {
+              throw new Error('Przepływy muszą mieścić się w okresie wyceny.');
+            }
+            extraFlows.push([d, val]);
+          }
+        }
+        const rate = xirr([[start, -invested], [end, finalVal], ...extraFlows]);
+        result = { rate: rate !== null ? rate * 100 : null };
+      } else if (action === 'limit') {
+        result = limitStatus(
+          Number(req.body.year),
+          String(req.body.kind || ''),
+          Number(String(req.body.contributions || '').replace(',', '.'))
+        );
+      } else if (action === 'real') {
+        result = {
+          real: realValue(
+            Number(req.body.amount),
+            Number(req.body.payment_index),
+            Number(req.body.base_index)
+          ),
+        };
+      }
+    } catch (err) {
+      error = err.message;
+    }
+  }
+
+  res.render('wealth/calculators', {
+    return_rows: getAccountReturns(),
+    result,
+    action,
+    error,
+    today: todayISO(),
+  });
+});
+
+// Insights and allocation plan
+app.all('/wealth/insights/', (req, res) => {
+  let error = null;
+  if (req.method === 'POST') {
+    const action = String(req.body.action || '');
+    if (action === 'class') {
+      const component = String(req.body.component || '').trim();
+      const category = String(req.body.category || '');
+      if (component && ASSET_CLASSES.includes(category)) {
+        store.preferences.asset_classes[component] = category;
+        persistStore();
+      }
+      return res.redirect('/wealth/insights/');
+    }
+    if (action === 'goal') {
+      const name = String(req.body.name || '').trim();
+      const amount = Number(String(req.body.amount || '').replace(',', '.'));
+      const deadline = String(req.body.deadline || '').trim();
+      if (name && Number.isFinite(amount) && amount > 0) {
+        store.preferences.named_goals.push({ name, amount, deadline });
+        persistStore();
+      }
+      return res.redirect('/wealth/insights/');
+    }
+    if (action === 'plan') {
+      const stocks = Number(String(req.body.stocks || '').replace(',', '.'));
+      const bonds = Number(String(req.body.bonds || '').replace(',', '.'));
+      const cash = Number(String(req.body.cash || '').replace(',', '.'));
+      const other = Number(String(req.body.other || '').replace(',', '.'));
+      const tolerance = Number(String(req.body.tolerance || '5').replace(',', '.'));
+      const sum = stocks + bonds + cash + other;
+      if (Math.abs(sum - 100) > 0.01) {
+        error = 'Suma udziałów musi wynosić 100%.';
+      } else {
+        store.preferences.allocation_plan = {
+          stocks: String(stocks),
+          bonds: String(bonds),
+          cash: String(cash),
+          other: String(other),
+          tolerance: String(tolerance),
+        };
+        persistStore();
+        return res.redirect('/wealth/insights/');
+      }
+    }
+  }
+
+  const state = stateOn(todayISO());
+  const overrides = store.preferences.asset_classes;
+  const plan = store.preferences.allocation_plan;
+  const totals = { Akcje: 0, Obligacje: 0, Gotówka: 0, Pozostałe: 0 };
+  const components = [];
+
+  for (const c of state.components) {
+    const category = overrides[c.name] || classifyComponent(c);
+    components.push({ name: c.name, category });
+    if (c.value === null) continue;
+    totals[category] += c.value;
+  }
+
+  const planKeys = ['stocks', 'bonds', 'cash', 'other'];
+  const rows = ASSET_CLASSES.map((name, idx) => {
+    const share = state.complete && state.total ? (totals[name] / state.total) * 100 : null;
+    const goal = plan[planKeys[idx]];
+    return {
+      name,
+      value: totals[name],
+      share,
+      target: goal,
+      difference: share !== null && goal !== undefined && goal !== '' ? share - Number(goal) : null,
+    };
+  });
+
+  const targets = store.preferences.named_goals.map((t) => ({
+    ...t,
+    progress: state.complete && state.total ? (state.total / Number(t.amount)) * 100 : null,
+  }));
+
+  const savingsData = getSavingsSeries();
+
+  res.render('wealth/insights', {
+    rows,
+    components,
+    targets,
+    plan,
+    assetClasses: ASSET_CLASSES,
+    concentration: getConcentrations(),
+    ...savingsData,
+    complete: state.complete,
+    error,
+  });
+});
+
+// Wealth module detail
+app.all('/wealth/:id/', (req, res) => {
+  const id = Number(req.params.id);
+  const mod = store.modules.find((m) => m.id === id);
+  if (!mod) return res.status(404).send('Nie znaleziono modułu.');
+
+  let error = null;
+  if (req.method === 'POST') {
+    try {
+      saveValuation(mod, {
+        valuation_date: String(req.body.valuation_date || ''),
+        amount_pln: Number(String(req.body.amount_pln || '').replace(',', '.')),
+        note: String(req.body.note || ''),
+      });
+      persistStore();
+      return res.redirect(`/wealth/${id}/`);
+    } catch (err) {
+      error = err.message;
+    }
+  }
+
+  const hist = moduleHistory(mod);
+  const { points, path: svgPath } = chartData(hist.map((v) => [v.valuation_date, v.amount_pln]));
+  const allRevisions = [...mod.valuations].sort((a, b) => {
+    if (a.valuation_date !== b.valuation_date) {
+      return a.valuation_date < b.valuation_date ? 1 : -1;
+    }
+    return b.revision - a.revision;
+  });
+
+  res.render('wealth/detail', {
+    module: mod,
+    today: todayISO(),
+    history: [...hist].reverse(),
+    allRevisions,
+    latest_valuation: hist.length ? hist[hist.length - 1] : null,
+    points,
+    path: svgPath,
+    error,
+  });
+});
+
+// Edit wealth module
+app.all('/wealth/:id/edit/', (req, res) => {
+  const id = Number(req.params.id);
+  const mod = store.modules.find((m) => m.id === id);
+  if (!mod) return res.status(404).send('Nie znaleziono modułu.');
+
+  let error = null;
+  if (req.method === 'POST') {
+    const name = String(req.body.name || '').trim();
+    const description = String(req.body.description || '').trim();
+    if (!name) {
+      error = 'Nazwa modułu jest wymagana.';
+    } else if (
+      store.modules.some(
+        (m) => m.id !== mod.id && !m.archived_on && m.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      error = 'Aktywny moduł o takiej nazwie już istnieje.';
+    } else {
+      mod.name = name;
+      mod.description = description;
+      persistStore();
+      return res.redirect(`/wealth/${id}/`);
+    }
+  }
+
+  res.render('wealth/form', {
+    title: 'Edytuj moduł',
+    formAction: `/wealth/${id}/edit/`,
+    includeValuation: false,
+    modal: false,
+    values: { name: mod.name, description: mod.description },
+    error,
+    today: todayISO(),
+  });
+});
+
+// Archive wealth module
+app.post('/wealth/:id/archive/', (req, res) => {
+  const id = Number(req.params.id);
+  const mod = store.modules.find((m) => m.id === id);
+  if (!mod) return res.status(404).send('Nie znaleziono modułu.');
+  if (!mod.archived_on) {
+    mod.archived_on = todayISO();
+    persistStore();
+  }
+  return res.redirect(`/wealth/${id}/`);
+});
+
+// Dividends
+app.get('/dividends/', (req, res) => {
+  const currentYear = Number(todayISO().slice(0, 4));
+  const rawYear = String(req.query.year || '').trim();
+  const year =
+    /^\d{4}$/.test(rawYear) && Number(rawYear) >= 1900 && Number(rawYear) <= 2100
+      ? Number(rawYear)
+      : null;
+  const chartYear = year || currentYear;
+  const period = String(req.query.period || 'quarter');
+
+  const summary = getDividendSummary(year);
+  const quarters = getQuarterlyDividends(chartYear);
+
+  res.render('transactions/dividends', {
+    year,
+    chart_year: chartYear,
+    period,
+    summary,
+    quarters,
+  });
+});
+
+// XTB Import Upload & Preview
+app.get('/imports/xtb/', (req, res) => {
+  res.render('imports/upload', { accounts: store.accounts, error: null });
+});
+
+app.post('/imports/xtb/', upload.single('report'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.render('imports/upload', {
+        accounts: store.accounts,
+        error: 'Wybierz plik XLSX do analizy.',
+      });
+    }
+    const analysis = await analyzeXtbBuffer(
+      req.file.buffer,
+      req.file.originalname,
+      String(req.body.account || '')
+    );
+    const token = crypto.randomBytes(16).toString('hex');
+    const draft = { token, analysis, createdAt: Date.now() };
+    store.drafts.set(token, draft);
+    return res.redirect(`/imports/xtb/${token}/`);
+  } catch (err) {
+    return res.render('imports/upload', {
+      accounts: store.accounts,
+      error: `Błąd odczytu pliku XLSX: ${err.message}`,
+    });
+  }
+});
+
+app.get('/imports/xtb/:token/', (req, res) => {
+  const draft = store.drafts.get(req.params.token);
+  if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
+  const a = draft.analysis;
+  const acc = store.accounts.find((x) => x.id === a.account_id);
+  const duplicate = store.importBatches.some(
+    (b) => b.account_id === a.account_id && b.file_sha256 === a.sha256
+  );
+  res.render('imports/preview', {
+    draft,
+    a,
+    duplicate,
+    account_label: acc ? acc.label : a.account_id,
+  });
+});
+
+app.post('/imports/xtb/:token/commit/', (req, res) => {
+  const draft = store.drafts.get(req.params.token);
+  if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
+  const a = draft.analysis;
+
+  const duplicate = store.importBatches.some(
+    (b) => b.account_id === a.account_id && b.file_sha256 === a.sha256
+  );
+  if (!duplicate) {
+    if (!store.accounts.some((acc) => acc.id === a.account_id)) {
+      const label =
+        a.account_id === 'xtb-ike'
+          ? 'XTB IKE'
+          : a.account_id === 'xtb-ikze'
+          ? 'XTB IKZE'
+          : `XTB (${a.account_id})`;
+      store.accounts.push({
+        id: a.account_id,
+        label,
+        broker: 'XTB',
+        base_currency: 'PLN',
+      });
+    }
+    store.importBatches.push({
+      id: store.nextBatchId++,
+      account_id: a.account_id,
+      file_name: a.file_name,
+      file_sha256: a.sha256,
+      parser_version: 'node-exceljs-1.0',
+      imported_at: new Date().toISOString(),
+      report_date: a.report_date,
+      snapshot_complete: a.snapshot_complete,
+      positions: a.position_snapshots,
+      cash_pln: a.account_cash_balance_pln ?? 0,
+      cash_known: a.account_cash_balance_pln !== null,
+    });
+    a.transactions.forEach((tx, idx) => {
+      store.transactions.push({
+        id: `imp-${Date.now()}-${idx}`,
+        account_id: a.account_id,
+        ...tx,
+        source: 'report',
+      });
+    });
+    persistStore();
+  }
+  store.drafts.delete(req.params.token);
+  return res.redirect('/?msg=' + encodeURIComponent('Raport XTB został zapisany.'));
+});
+
+// Fallback for unmigrated routes
+app.use('/api', (req, res) => {
+  res.status(501).json({ error: 'Not yet migrated' });
+});
+
+app.listen(PORT, HOST, () => {
+  console.log(`FreeFinAnalytics listening on http://${HOST}:${PORT} (data: ${getStorePath()})`);
+});

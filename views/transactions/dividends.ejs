@@ -1,0 +1,35 @@
+<%- include('../partials/head', { pageTitle: 'Dywidendy · FreeFinAnalytics', activeNav: 'dividends' }) %>
+<div class="dividend-page">
+<section class="page-intro"><div><div class="eyebrow">PORTFEL</div><h1>Dywidendy</h1><p class="intro-copy">Wypłaty XTB i podatek u źródła.</p></div></section>
+<form method="get" class="dividend-filters">
+ <label>Rok <input type="number" name="year" min="1900" max="2100" value="<%= year || '' %>" placeholder="Wszystkie"></label>
+ <input type="hidden" name="period" value="<%= period %>">
+ <button class="button button-primary">Pokaż</button> <a href="/dividends/">Wszystkie lata</a>
+</form>
+<section class="dividend-summary">
+ <h2>Podsumowanie</h2>
+ <div class="dividend-metrics">
+  <div><span>Brutto</span><strong><%= fmt.pln(summary.gross) %> <small>PLN</small></strong></div>
+  <div><span>Podatek</span><strong><%= fmt.pln(summary.tax) %> <small>PLN</small></strong></div>
+  <div class="net"><span>Netto</span><strong><%= fmt.pln(summary.net) %> <small>PLN</small></strong></div>
+ </div>
+ <% if (summary.unverified) { %><p class="dividend-warning" role="alert">Pominięto <%= summary.unverified %> nieuzgodnionych operacji archiwalnych.</p><% } %>
+ <% if (summary.missing) { %><p class="dividend-warning" role="alert">Brak kursu NBP dla <%= summary.missing %> pozycji.</p><% } %>
+</section>
+<section class="dividend-section">
+ <div class="dividend-section-head"><h2>Wypłaty netto kwartalnie</h2>
+ <form method="get" class="dividend-filters">
+  <label>Rok <input type="number" name="year" value="<%= chart_year %>" min="1900" max="2100"></label>
+  <input type="hidden" name="period" value="quarter">
+  <button class="button button-secondary">Pokaż</button>
+ </form></div>
+ <div class="dividend-bars"><% for (const q of quarters) { %><div class="dividend-column"><strong><%= fmt.pln(q.net) %> PLN</strong><div class="dividend-track"><span class="<%= q.net < 0 ? 'dividend-negative' : '' %>" style="height:<%= q.height %>%"></span></div><span>Q<%= q.number %></span></div><% } %></div>
+</section>
+<section class="dividend-section"><h2>Historia wypłat</h2>
+<div class="history-table-wrap"><table class="history-table dividend-table"><thead><tr><th>Data</th><th>Rachunek</th><th>Instrument</th><th>Brutto</th><th>Podatek</th><th>Netto PLN</th></tr></thead><tbody>
+<% if (summary.rows && summary.rows.length) { %>
+  <% for (const r of summary.rows) { %><tr><td><%= fmt.formatDatePL(r.date) %></td><td><%= r.account_label %></td><td><span class="ticker-chip"><%= r.ticker %></span></td><td><%= fmt.pln(r.gross) %> <%= r.currency %></td><td><%= fmt.pln(r.tax) %> <%= r.currency %></td><td class="net-cell"><%= r.net_pln !== null ? fmt.pln(r.net_pln) : 'Brak kursu' %></td></tr><% } %>
+<% } else { %><tr><td colspan="6">Brak dywidend.</td></tr><% } %>
+</tbody></table></div></section>
+</div>
+<%- include('../partials/foot') %>

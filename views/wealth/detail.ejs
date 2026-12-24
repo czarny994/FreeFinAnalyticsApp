@@ -1,0 +1,43 @@
+<%- include('../partials/head', { pageTitle: module.name + ' · FreeFinAnalytics', activeNav: 'wealth' }) %>
+<section class="page-intro"><div><a href="/">← Majątek</a><h1><%= module.name %></h1><p><%= module.description || '' %></p></div><a href="/wealth/<%= module.id %>/edit/">Edytuj nazwę</a></section>
+<% if (module.archived_on) { %><p>Moduł zarchiwizowany <%= fmt.formatDatePL(module.archived_on) %>.</p><% } %>
+<article class="history-panel">
+<div class="history-panel-head"><div><strong>Historia wartości · <%= module.name %></strong>
+<% if (latest_valuation) { %><span>Ostatnia wycena <%= fmt.pln(latest_valuation.amount_pln) %> PLN · <%= fmt.formatDatePL(latest_valuation.valuation_date) %></span><% } %></div></div>
+<%- include('../partials/wealth_chart', { points, path }) %>
+</article>
+<% if (!module.archived_on) { %>
+<section class="module-form-wrap valuation-form-wrap">
+  <div class="module-form-card">
+    <header class="module-form-header">
+      <span class="module-form-kicker">WYCENA MODUŁU</span>
+      <h2>Dodaj wycenę w PLN</h2>
+      <p>Kwota oznacza pełną wartość modułu na podany dzień. Zapis tej samej daty tworzy korektę.</p>
+    </header>
+    <form method="post" class="module-form">
+      <% if (error) { %><p class="module-submit-error" role="alert"><%= error %></p><% } %>
+      <div class="module-field-row">
+        <div class="module-field">
+          <label for="id_valuation_date">Data wyceny</label>
+          <input id="id_valuation_date" name="valuation_date" type="date" required value="<%= today %>">
+        </div>
+        <div class="module-field">
+          <label for="id_amount_pln">Wartość w PLN</label>
+          <input id="id_amount_pln" name="amount_pln" type="number" step="0.01" min="0" required>
+        </div>
+        <div class="module-field module-field-wide">
+          <label for="id_note">Notatka (opcjonalnie)</label>
+          <input id="id_note" name="note" type="text" maxlength="200">
+        </div>
+      </div>
+      <div class="module-form-actions"><button class="button button-primary" type="submit">Zapisz wycenę</button></div>
+    </form>
+  </div>
+  <form method="post" action="/wealth/<%= module.id %>/archive/"><button class="button button-secondary" type="submit">Archiwizuj od dziś</button></form>
+</section>
+<% } %>
+<div class="history-table-wrap"><table class="history-table"><thead><tr><th>Data</th><th>Wartość</th><th>Notatka</th></tr></thead><tbody>
+<% for (const v of history) { %><tr><td><%= fmt.formatDatePL(v.valuation_date) %></td><td><%= fmt.pln(v.amount_pln) %> PLN</td><td><%= v.note || '' %></td></tr><% } %>
+</tbody></table></div>
+<details><summary>Wszystkie rewizje wycen</summary><ul><% for (const v of allRevisions) { %><li><%= fmt.formatDatePL(v.valuation_date) %> · <%= fmt.pln(v.amount_pln) %> PLN · wersja <%= v.revision %></li><% } %></ul></details>
+<%- include('../partials/foot') %>

@@ -1,0 +1,35 @@
+<% if (concentration_chart) { %>
+  <div class="donut-layout" data-structure-donut>
+    <div class="structure-donut">
+      <svg viewBox="195 <%= concentration_chart.view_top %> 250 250" role="group" aria-label="Udziały instrumentów XTB">
+        <circle class="structure-ring-shadow" cx="320" cy="<%= concentration_chart.center %>" r="91" pointer-events="none"/>
+        <% for (const s of concentration_chart.segments) { %>
+        <g class="structure-slice wealth-color-<%= s.component.color_index %>" tabindex="0" role="button"
+           data-name="<%= s.component.name %>" data-value="<%= fmt.pln(s.component.value) %> PLN"
+           data-share="<%= fmt.floatformat(s.component.share, 1) %>%"
+           aria-label="<%= s.component.name %> <%= fmt.floatformat(s.component.share, 1) %>%">
+          <circle class="structure-ring" cx="320" cy="<%= concentration_chart.center %>" r="91" pathLength="100"
+            stroke-dasharray="<%= s.share %> 100" stroke-dashoffset="<%= s.offset %>"
+            transform="rotate(-90 320 <%= concentration_chart.center %>)"/>
+          <% if (s.label) { %><text class="concentration-ticker" x="<%= s.label_x %>" y="<%= s.label_y %>" text-anchor="middle" dominant-baseline="central" pointer-events="none"><%= s.label %></text><% } %>
+        </g>
+        <% } %>
+        <g class="structure-center" pointer-events="none" text-anchor="middle">
+          <text x="320" y="<%= concentration_chart.center - 9 %>" data-center-name>XTB</text>
+          <text x="320" y="<%= concentration_chart.center + 15 %>" data-center-value>100%</text>
+        </g>
+      </svg>
+      <p class="structure-hint" data-structure-hint aria-live="polite">Najedź na wycinek</p>
+    </div>
+    <div class="chart-legend-tech">
+      <% for (const s of concentration_chart.segments.slice(0, 5)) { %>
+      <div class="legend-row wealth-color-<%= s.component.color_index %>">
+        <span><i class="legend-mark"></i><%= s.component.ticker %></span>
+        <strong><%= fmt.floatformat(s.component.share, 1) %>%</strong>
+      </div>
+      <% } %>
+    </div>
+  </div>
+<% } else { %>
+  <p style="color:var(--ink-muted); font-size:12px;">Brak wycen pozycji XTB.</p>
+<% } %>

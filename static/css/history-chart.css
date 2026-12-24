@@ -1,0 +1,84 @@
+.history-plot {
+  position: relative;
+}
+
+.history-plot .history-chart {
+  display: block;
+  width: 100%;
+  height: 185px;
+  max-height: none;
+}
+
+.chart-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.chart-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.chart-marker .chart-point {
+  pointer-events: none;
+  transition: fill .12s, stroke .12s;
+}
+
+.chart-marker.is-active .chart-point,
+.chart-marker:focus-visible .chart-point {
+  fill: var(--accent);
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  r: 5.5px;
+}
+
+.history-tooltip {
+  position: absolute;
+  z-index: 5;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.7);
+  white-space: nowrap;
+}
+
+.history-tooltip[hidden] {
+  display: none;
+}
+
+.history-tooltip span,
+.history-tooltip strong {
+  display: block;
+}
+
+.history-tooltip span {
+  color: var(--ink-muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.history-tooltip strong {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-wealth-chart] .history-chart { height: 195px; }
+[data-wealth-chart] .wealth-grid-line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 4; }
+[data-wealth-chart] .wealth-vertical { stroke: var(--border); stroke-dasharray: 2 4; opacity: 0.55; }
+[data-wealth-chart] .wealth-axis-text { fill: var(--ink-muted); font: 10px var(--mono); font-variant-numeric: tabular-nums; }
+[data-wealth-chart] .chart-line { stroke: var(--accent); stroke-width: 2; fill: none; }
+[data-wealth-chart] .chart-point { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
+[data-wealth-chart] .chart-marker.is-active .chart-point { fill: var(--accent); }
+
+@media (max-width: 680px) {
+  .history-plot .history-chart,
+  [data-wealth-chart] .history-chart {
+    height: 170px;
+  }
+  [data-wealth-chart] .wealth-axis-text { font-size: 9px; }
+}

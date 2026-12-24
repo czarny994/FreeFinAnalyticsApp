@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.sqlite3
+reports/*.json
+!reports/.gitkeep
+
+*.egg-info/
+
+# Local portfolio database, backups and downloaded icon cache
+/data/
+/integrations/equateplus/
+
+# Local XTB account numbers (never commit)
+/config/xtb.local.yaml
+
+/.runtime/
+/dist/
+*.zip
+*.tar.gz
+

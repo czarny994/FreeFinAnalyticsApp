@@ -1,0 +1,13 @@
+<%- include('../partials/head', { pageTitle: title + ' · FreeFinAnalytics', activeNav: 'wealth' }) %>
+<div class="module-form-wrap">
+  <a class="module-back" href="/">← Wróć do majątku</a>
+  <section class="module-form-card">
+    <header class="module-form-header">
+      <span class="module-form-kicker">MODUŁ MAJĄTKU</span>
+      <h1><%= title %></h1>
+      <% if (includeValuation) { %><p>Utwórz własną kategorię i zapisz jej pierwszą wycenę.</p><% } %>
+    </header>
+    <%- include('../partials/module_form_fields', { formAction, includeValuation, modal: false, values, error, today }) %>
+  </section>
+</div>
+<%- include('../partials/foot') %>
