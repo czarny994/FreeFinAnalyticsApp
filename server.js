@@ -39,7 +39,7 @@ import {
 } from './lib/store.js';
 import { analyzeXtbBuffer } from './lib/xtb.js';
 import { isValidISODate } from './lib/nbp.js';
-import { xtbSp500Comparison } from './lib/benchmark.js';
+import { BENCHMARKS, xtbSp500Comparison } from './lib/benchmark.js';
 import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from './lib/import-drafts.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -172,7 +172,8 @@ app.get('/', async (req, res) => {
   const composition = instrumentComposition(accSummary.accounts);
   const returnRows = getAccountReturns();
   const portfolioMetrics = getPortfolioMetrics();
-  const benchmarkComparison = await xtbSp500Comparison(store.accounts, store.importBatches, store.transactions);
+  const benchmarkId = String(req.query.benchmark || 'sp500tr');
+  const benchmarkComparison = await xtbSp500Comparison(store.accounts, store.importBatches, store.transactions, fetch, Date.now(), benchmarkId);
 
   const dashboardConfig = {
     layout: store.dashboardLayout.layout,
@@ -198,6 +199,7 @@ app.get('/', async (req, res) => {
     return_rows: returnRows,
     portfolio_metrics: portfolioMetrics,
     benchmark_comparison: benchmarkComparison,
+    benchmark_options: BENCHMARKS,
     ...accSummary,
     account_count_label: fmt.accountCountLabel(accSummary.accounts.length),
   });
@@ -735,11 +737,8 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
   if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
   const a = draft.analysis;
 
-  // XTB exports are cumulative transaction ledgers with a current holdings
-  // snapshot. Keep one current snapshot per account and replace its imported
-  // transaction ledger on every accepted report to prevent duplicate flows.
-  store.importBatches = store.importBatches.filter((b) => b.account_id !== a.account_id);
-  store.transactions = store.transactions.filter((t) => !(t.account_id === a.account_id && t.source === 'report'));
+  // Keep dated snapshots for NAV history; replace only the same report date.
+  store.importBatches = store.importBatches.filter((b) => !(b.account_id === a.account_id && b.report_date === a.report_date));
 
   const legacyPlnBatch = a.account_id === 'xtb-pln'
     ? store.importBatches.find((b) => b.account_id === 'demo-xtb' && b.file_sha256 === a.sha256 && /^PLN_/i.test(b.file_name || ''))
@@ -807,12 +806,9 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
       cash_known: a.account_cash_balance_pln !== null,
     });
     a.transactions.forEach((tx, idx) => {
-      store.transactions.push({
-        id: `imp-${Date.now()}-${idx}`,
-        account_id: a.account_id,
-        ...tx,
-        source: 'report',
-      });
+      const signature = [a.account_id, tx.type, tx.transaction_date, Number(tx.amount).toFixed(2), tx.source_type || '', tx.ticker || ''].join('|');
+      const exists = store.transactions.some((old) => old.source === 'report' && [old.account_id, old.type, old.transaction_date, Number(old.amount).toFixed(2), old.source_type || '', old.ticker || ''].join('|') === signature);
+      if (!exists) store.transactions.push({ id: `imp-${a.account_id}-${a.sha256.slice(0, 10)}-${idx}`, account_id: a.account_id, ...tx, source: 'report' });
     });
     persistStore();
   }

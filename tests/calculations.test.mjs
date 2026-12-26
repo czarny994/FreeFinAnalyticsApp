@@ -10,7 +10,7 @@ import {
   xirr,
 } from '../lib/calculations.js';
 import { pln, decimal3, floatformat, formatDatePL } from '../lib/format.js';
-import { unitizedXtbSnapshots } from '../lib/benchmark.js';
+import { unitizedXtbSnapshots, xtbSp500Comparison } from '../lib/benchmark.js';
 import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from '../lib/import-drafts.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -120,6 +120,36 @@ test('unitized XTB NAV ignores a paired transfer between XTB accounts', () => {
   const result = unitizedXtbSnapshots(accounts, batches, transactions);
   assert.equal(result.points[1].nav, 100);
   assert.equal(result.approximate_flows, false);
+});
+
+test('benchmark pads Yahoo range for Sunday snapshot and normalizes with prior NBP rate', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffa-benchmark-'));
+  const prevRoot = process.env.ANALIZATOR_DATA_ROOT;
+  process.env.ANALIZATOR_DATA_ROOT = dir;
+  const accounts = [{ id: 'a', broker: 'XTB' }];
+  const batches = [
+    { id: 1, account_id: 'a', report_date: '2026-11-29', snapshot_complete: true, positions: [], cash_pln: 1000 },
+    { id: 2, account_id: 'a', report_date: '2026-12-01', snapshot_complete: true, positions: [], cash_pln: 1100 },
+  ];
+  const fetchMock = async (url) => {
+    if (String(url).includes('query1.finance.yahoo.com')) {
+      assert.ok(Number(new URL(url).searchParams.get('period1')) < Date.parse('2026-11-29T00:00:00Z') / 1000);
+      return { ok: true, status: 200, json: async () => ({ chart: { result: [{ timestamp: [Date.parse('2026-11-27T00:00:00Z') / 1000, Date.parse('2026-12-01T00:00:00Z') / 1000], indicators: { quote: [{ close: [100, 110] }] } }] } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ rates: [{ effectiveDate: '2026-11-27', mid: 4 }, { effectiveDate: '2026-12-01', mid: 4.1 }] }) };
+  };
+  try {
+    const result = await xtbSp500Comparison(accounts, batches, [], fetchMock, Date.now(), 'sp500tr');
+    assert.equal(result.error, undefined);
+    assert.equal(result.benchmark_points.length, 2);
+    assert.equal(result.benchmark_points[0].nav, 100);
+    assert.equal(result.benchmark_points[1].nav, 112.75);
+    assert.ok(fs.existsSync(path.join(dir, 'benchmark-cache', 'sp500tr-yahoo.json')));
+  } finally {
+    if (prevRoot === undefined) delete process.env.ANALIZATOR_DATA_ROOT;
+    else process.env.ANALIZATOR_DATA_ROOT = prevRoot;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('import preview draft survives process restart and is removed after commit', () => {

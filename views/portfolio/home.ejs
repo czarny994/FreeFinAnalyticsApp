@@ -201,7 +201,7 @@
     </article></div>
     <% } %>
 
-    <div data-widget="benchmark"><%- include('../partials/benchmark_chart', { comparison: typeof benchmark_comparison !== 'undefined' ? benchmark_comparison : { error: 'Dane porównawcze będą dostępne po ponownym uruchomieniu aplikacji.' }, fmt }) %></div>
+    <div data-widget="benchmark"><%- include('../partials/benchmark_chart', { comparison: typeof benchmark_comparison !== 'undefined' ? benchmark_comparison : { error: 'Dane porównawcze będą dostępne po ponownym uruchomieniu aplikacji.' }, benchmark_options: typeof benchmark_options !== 'undefined' ? benchmark_options : {}, fmt }) %></div>
 
     <div data-widget="dividends">
     <article class="dividend-card history-panel">
