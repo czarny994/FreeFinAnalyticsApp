@@ -56,7 +56,7 @@ function Start-Local {
 
   if (-not (Test-Path "node_modules")) {
     Write-Host "Instalowanie zależności npm..."
-    & npm install
+    if ($env:NODE_ENV -eq "production") { & npm install --omit=dev } else { & npm install }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
 
@@ -66,6 +66,13 @@ function Start-Local {
   Write-Host "Naciśnij Ctrl+C, aby zatrzymać serwer."
   Write-Host ""
   & npm start
+}
+
+function Start-LocalProduction {
+  $env:NODE_ENV = "production"
+  $env:ANALIZATOR_ENV = "production"
+  if (-not $env:HOST) { $env:HOST = "127.0.0.1" }
+  Start-Local
 }
 
 function Start-Docker {
@@ -122,6 +129,7 @@ function New-DistPackage {
 
 switch ($Mode.ToLower()) {
   "local"   { Start-Local; break }
+  "production" { Start-LocalProduction; break }
   "docker"  { Start-Docker; break }
   "stop"    { Stop-Docker; break }
   "logs"    { Show-DockerLogs; break }
@@ -130,26 +138,28 @@ switch ($Mode.ToLower()) {
     Write-Host "=============================================="
     Write-Host "  FreeFinAnalytics — wybór trybu uruchomienia"
     Write-Host "=============================================="
-    Write-Host "  1) Uruchom lokalnie (Node.js)"
-    Write-Host "  2) Uruchom w kontenerze (Docker)"
-    Write-Host "  3) Zatrzymaj kontener Docker"
-    Write-Host "  4) Pokaż logi kontenera Docker"
-    Write-Host "  5) Zbuduj paczkę dystrybucyjną (.zip / .tar.gz)"
+    Write-Host "  1) Uruchom lokalnie (development)"
+    Write-Host "  2) Uruchom lokalnie (production, bez Dockera)"
+    Write-Host "  3) Uruchom w kontenerze (Docker)"
+    Write-Host "  4) Zatrzymaj kontener Docker"
+    Write-Host "  5) Pokaż logi kontenera Docker"
+    Write-Host "  6) Zbuduj paczkę dystrybucyjną (.zip / .tar.gz)"
     Write-Host "  0) Wyjście"
     Write-Host ""
-    $choice = Read-Host "Wybierz opcję [1-5, 0]"
+    $choice = Read-Host "Wybierz opcję [1-6, 0]"
     switch ($choice) {
       "1" { Start-Local }
-      "2" { Start-Docker }
-      "3" { Stop-Docker }
-      "4" { Show-DockerLogs }
-      "5" { New-DistPackage }
+      "2" { Start-LocalProduction }
+      "3" { Start-Docker }
+      "4" { Stop-Docker }
+      "5" { Show-DockerLogs }
+      "6" { New-DistPackage }
       "0" { exit 0 }
       default { Write-Error "Nieznana opcja: $choice"; exit 1 }
     }
   }
   default {
-    Write-Host "Użycie: .\start.ps1 [local|docker|stop|logs|package]"
+    Write-Host "Użycie: .\start.ps1 [local|production|docker|stop|logs|package]"
     exit 1
   }
 }

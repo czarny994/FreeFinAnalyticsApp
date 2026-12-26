@@ -1,0 +1,16 @@
+<article class="history-panel benchmark-panel">
+  <div class="card-head"><div><span class="wealth-kicker">WYNIK SKORYGOWANY O PRZEPŁYWY</span><div class="card-title">Portfel vs S&amp;P 500</div></div><% if (comparison.end_date) { %><span class="badge-mono">Do <%= fmt.formatDatePL(comparison.end_date) %></span><% } %></div>
+  <% if (comparison.error) { %><p class="benchmark-message"><%= comparison.error %></p><% } else { %>
+    <p class="benchmark-method">NAV neutralizuje wpłaty i wypłaty. S&amp;P 500 Total Return uwzględnia reinwestowane dywidendy; benchmark przeliczony na PLN.</p>
+    <% if (comparison.approximate_flows) { %><p class="benchmark-message">Przepływy między raportami wyceniono ostatnim NAV z poprzedniego snapshotu (przybliżenie).</p><% } %>
+    <div class="benchmark-legend"><span><i class="benchmark-dot portfolio"></i>Portfel — NAV</span><span><i class="benchmark-dot sp500"></i>S&amp;P 500 Total Return</span><strong>Różnica: <%= fmt.floatformat(comparison.difference_pct, 2) %> p.p.</strong></div>
+    <% const all = [...comparison.points, ...comparison.benchmark_points].map(p => p.nav); const low = Math.min(...all); const high = Math.max(...all); const span = Math.max(1, high-low); const x = i => 24 + i * 752 / Math.max(1, comparison.points.length-1); const y = n => 180 - (n-low)/span*150; const ppath = comparison.points.map((p,i) => `${i?'L':'M'}${x(i).toFixed(1)} ${y(p.nav).toFixed(1)}`).join(' '); const bpath = comparison.benchmark_points.map((p,i) => `${i?'L':'M'}${x(i).toFixed(1)} ${y(p.nav).toFixed(1)}`).join(' '); %>
+    <svg class="benchmark-chart" viewBox="0 0 800 215" role="img" aria-label="Porównanie znormalizowanego NAV portfela XTB i S&amp;P 500 Total Return w PLN">
+      <% for (let i=0;i<4;i++) { const yy=20+i*50; %><line x1="24" x2="776" y1="<%= yy %>" y2="<%= yy %>" class="benchmark-grid"/><% } %>
+      <path d="<%= bpath %>" class="benchmark-line sp500"/><path d="<%= ppath %>" class="benchmark-line portfolio"/>
+      <% comparison.points.forEach((point,i) => { %><circle cx="<%= x(i) %>" cy="<%= y(point.nav) %>" r="3" class="benchmark-point portfolio"><title><%= fmt.formatDatePL(point.date) %> · XTB <%= fmt.floatformat(point.nav,2) %></title></circle><circle cx="<%= x(i) %>" cy="<%= y(comparison.benchmark_points[i].nav) %>" r="3" class="benchmark-point sp500"><title><%= fmt.formatDatePL(point.date) %> · S&amp;P 500 <%= fmt.floatformat(comparison.benchmark_points[i].nav,2) %></title></circle><% }) %>
+      <text x="24" y="207" class="benchmark-axis"><%= fmt.formatDatePL(comparison.start_date) %></text><text x="776" y="207" text-anchor="end" class="benchmark-axis"><%= fmt.formatDatePL(comparison.end_date) %></text>
+    </svg>
+    <small class="benchmark-source">Źródła: <%= comparison.source %>; <%= comparison.fx_source %>. Indeks bazowy: 100.</small>
+  <% } %>
+</article>

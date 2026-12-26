@@ -4,12 +4,14 @@ FreeFinAnalytics is a local-first wealth-tracking and portfolio analytics web ap
 
 ## Quick Start (Local Node.js or Docker Container)
 
-Interactive launcher scripts let you choose whether to run FreeFinAnalytics **locally on Node.js (>= 20)** or **inside a Docker container**:
+Interactive launcher scripts let you run FreeFinAnalytics locally with Node.js in development or production mode, or inside a Docker container:
 
 - **Linux / macOS**: `./start.sh` (or directly `./start.sh local`, `./start.sh docker`, `./start.sh stop`)
 - **Windows**: `start.bat` or `.\start.ps1` (or `.\start.bat local`, `.\start.bat docker`, `.\start.bat stop`)
 
 Once started, open `http://localhost:3000`.
+
+Run the local production build with `./start.sh production` on Linux/macOS, or `start.bat production` on Windows. This uses Node.js directly with `NODE_ENV=production` and `ANALIZATOR_ENV=production`, binds to `127.0.0.1` by default, installs production dependencies when needed, and stores data in the local `data/` directory. Press Ctrl+C to stop the server.
 
 ### Manual Local Run
 
@@ -72,6 +74,7 @@ State is persisted atomically to a local JSON file (`*.tmp` write + rename):
 Supported environment variables (configured in `.env` locally or in `docker-compose.yml`):
 
 - `PORT` — HTTP server port (default: `3000`)
+- `HOST` — bind address (local default: `127.0.0.1`; Docker sets `0.0.0.0` inside its network namespace)
 - `ANALIZATOR_ENV` — `development` or `production`
 - `ANALIZATOR_DB_PATH` — explicit path to the JSON state file
 - `ANALIZATOR_DATA_ROOT` — base directory for `portfolio-state.json` when `ANALIZATOR_DB_PATH` is unset
@@ -101,12 +104,14 @@ A lightweight health endpoint is available at `GET /healthz`.
 ## Security and Privacy
 
 - Financial state files (`data/`), local `.env` files, and generated packages (`dist/`, `*.zip`, `*.tar.gz`) are excluded via `.gitignore` and `.dockerignore`.
+- Local mode binds only to loopback by default. XTB report contents stay on the machine; foreign account values require sending only the currency code and report/transaction dates to the public NBP API to retrieve historical rates.
 - The Docker image runs as the unprivileged `node` user.
 - All outputs are informational aids only; verify tax filings, statements, and cost basis against official broker documents.
 
 ## Verification
 
 ```sh
+npm test
 npm run lint
 npm run build
 npm run package

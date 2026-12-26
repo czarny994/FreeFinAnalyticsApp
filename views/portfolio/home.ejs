@@ -201,6 +201,8 @@
     </article></div>
     <% } %>
 
+    <div data-widget="benchmark"><%- include('../partials/benchmark_chart', { comparison: typeof benchmark_comparison !== 'undefined' ? benchmark_comparison : { error: 'Dane porównawcze będą dostępne po ponownym uruchomieniu aplikacji.' }, fmt }) %></div>
+
     <div data-widget="dividends">
     <article class="dividend-card history-panel">
       <div class="dividend-card-head">
@@ -299,21 +301,31 @@
       <article class="history-panel history-section returns-panel">
         <div class="card-head">
           <div><span class="wealth-kicker">EFEKTYWNOŚĆ</span><div class="card-title">Wynik i stopa zwrotu</div></div>
-          <a href="/wealth/calculators/" class="badge-mono" style="text-decoration:none; color:var(--accent);">Szczegóły →</a>
         </div>
         <div class="returns-grid">
-        <% if (return_rows && return_rows.length) { %>
+        <% if (portfolio_metrics) { const m = portfolio_metrics; %>
+        <section class="returns-card">
+          <h3>Wszystkie rachunki XTB · <%= fmt.formatDatePL(m.points.at(-1).date) %></h3>
+          <div class="returns-grid">
+            <div class="returns-metric"><span>Łączny TWR</span><strong><%= m.twr === null ? '—' : fmt.floatformat(m.twr * 100, 2) + '%' %></strong><small>Zmiana NAV po odjęciu wpływu wpłat i wypłat.</small></div>
+            <div class="returns-metric"><span>XIRR</span><strong><%= m.xirr === null ? '—' : fmt.floatformat(m.xirr * 100, 2) + '%' %></strong><small>Roczna stopa zwrotu uwzględniająca kwoty i daty przepływów.</small></div>
+            <div class="returns-metric"><span>CAGR</span><strong><%= m.cagr === null ? '—' : fmt.floatformat(m.cagr * 100, 2) + '%' %></strong><small>Średnioroczny wzrost; dostępny dla okresu co najmniej roku.</small></div>
+            <div class="returns-metric"><span>Max Drawdown</span><strong><%= fmt.floatformat(m.max_drawdown * 100, 2) %>%</strong><small>Największy spadek NAV od wcześniejszego szczytu.</small></div>
+            <div class="returns-metric"><span>Zmienność annualizowana</span><strong><%= m.volatility === null ? '—' : fmt.floatformat(m.volatility * 100, 2) + '%' %></strong><small>Skala wahań zwrotów NAV przeliczona na rok.</small></div>
+            <div class="returns-metric"><span>Sharpe / Sortino</span><strong><%= m.sharpe === null ? '—' : fmt.floatformat(m.sharpe, 2) %> / <%= m.sortino === null ? '—' : fmt.floatformat(m.sortino, 2) %></strong><small>Zwrot względem ryzyka ogółem / ryzyka spadków; stopa wolna od ryzyka 0%.</small></div>
+          </div>
+          <p>Metryki obliczone z rzeczywistych snapshotów. Stopa wolna od ryzyka: 0% (założenie).</p>
+        </section>
+        <% } else if (return_rows && return_rows.length) { %>
         <% for (const r of return_rows) { %>
         <section class="returns-card">
           <h3><%= r.name %></h3><small><%= fmt.formatDatePL(r.date) %></small>
           <% if (r.valid) { %>
           <div class="returns-metric">
             <span>Wynik finansowy</span><strong class="<%= r.profit < 0 ? 'returns-loss' : '' %>"><%= fmt.pln(r.profit) %> PLN</strong>
-            <div class="finance-track" role="img" aria-label="Wynik <%= fmt.pln(r.profit) %> PLN"><i class="<%= r.profit < 0 ? 'finance-loss' : '' %>" style="width:<%= r.width %>%"></i></div>
           </div>
           <div class="returns-metric">
             <span>Stopa zwrotu · XIRR</span><strong><% if (r.rate !== null) { %><%= fmt.floatformat(r.rate, 2) %>%<% } else { %>—<% } %></strong>
-            <% if (r.rate !== null) { %><div class="finance-track finance-rate" role="img" aria-label="XIRR <%= fmt.floatformat(r.rate, 2) %>%"><i class="<%= r.rate < 0 ? 'finance-loss' : '' %>" style="width:<%= r.rate_width %>%"></i></div><% } %>
           </div>
           <p>Wartość <%= fmt.pln(r.value) %> PLN · Wpłaty netto <%= fmt.pln(r.paid) %> PLN</p>
           <% } else { %><p>Wartość <%= fmt.pln(r.value) %> PLN · Przepływy wymagają uzgodnienia.</p><% } %>

@@ -11,11 +11,12 @@
     "dev": "node server.js",
     "start": "node server.js",
     "package": "node scripts/create-package.mjs",
+    "test": "node --test tests/calculations.test.mjs",
     "docker:build": "docker build -t freefinanalytics .",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
-    "build": "node --check server.js && node --check lib/format.js && node --check lib/calculations.js && node --check lib/store.js && node --check lib/xtb.js && node --check scripts/create-package.mjs",
-    "lint": "node --check server.js && node --check lib/format.js && node --check lib/calculations.js && node --check lib/store.js && node --check lib/xtb.js && node --check scripts/create-package.mjs"
+    "build": "node --check server.js && node --check lib/format.js && node --check lib/calculations.js && node --check lib/store.js && node --check lib/xtb.js && node --check lib/nbp.js && node --check lib/benchmark.js && node --check lib/import-drafts.js && node --check scripts/create-package.mjs",
+    "lint": "node --check server.js && node --check lib/format.js && node --check lib/calculations.js && node --check lib/store.js && node --check lib/xtb.js && node --check lib/nbp.js && node --check lib/benchmark.js && node --check lib/import-drafts.js && node --check scripts/create-package.mjs"
   },
   "dependencies": {
     "archiver": "^8.0.0",

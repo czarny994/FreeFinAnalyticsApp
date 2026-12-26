@@ -38,7 +38,7 @@ run_local() {
 
   if [ ! -d "$ROOT_DIR/node_modules" ]; then
     echo "Instalowanie zależności npm..."
-    npm install
+    if [ "${NODE_ENV:-development}" = "production" ]; then npm install --omit=dev; else npm install; fi
   fi
 
   echo ""
@@ -47,6 +47,13 @@ run_local() {
   echo "Naciśnij Ctrl+C, aby zatrzymać serwer."
   echo ""
   exec npm start
+}
+
+run_local_production() {
+  export NODE_ENV=production
+  export ANALIZATOR_ENV=production
+  export HOST="${HOST:-127.0.0.1}"
+  run_local
 }
 
 run_docker() {
@@ -99,6 +106,7 @@ build_package() {
 
 case "${1:-}" in
   local) run_local ;;
+  production) run_local_production ;;
   docker) run_docker ;;
   stop) stop_docker ;;
   logs) logs_docker ;;
@@ -107,26 +115,28 @@ case "${1:-}" in
     echo "=============================================="
     echo "  FreeFinAnalytics — wybór trybu uruchomienia"
     echo "=============================================="
-    echo "  1) Uruchom lokalnie (Node.js)"
-    echo "  2) Uruchom w kontenerze (Docker)"
-    echo "  3) Zatrzymaj kontener Docker"
-    echo "  4) Pokaż logi kontenera Docker"
-    echo "  5) Zbuduj paczkę dystrybucyjną (.zip / .tar.gz)"
+    echo "  1) Uruchom lokalnie (development)"
+    echo "  2) Uruchom lokalnie (production, bez Dockera)"
+    echo "  3) Uruchom w kontenerze (Docker)"
+    echo "  4) Zatrzymaj kontener Docker"
+    echo "  5) Pokaż logi kontenera Docker"
+    echo "  6) Zbuduj paczkę dystrybucyjną (.zip / .tar.gz)"
     echo "  0) Wyjście"
     echo ""
     read -r -p "Wybierz opcję [1-5, 0]: " choice
     case "$choice" in
       1) run_local ;;
-      2) run_docker ;;
-      3) stop_docker ;;
-      4) logs_docker ;;
-      5) build_package ;;
+      2) run_local_production ;;
+      3) run_docker ;;
+      4) stop_docker ;;
+      5) logs_docker ;;
+      6) build_package ;;
       0) exit 0 ;;
       *) echo "Nieznana opcja: $choice" >&2; exit 1 ;;
     esac
     ;;
   *)
-    echo "Użycie: ./start.sh [local|docker|stop|logs|package]" >&2
+    echo "Użycie: ./start.sh [local|production|docker|stop|logs|package]" >&2
     exit 1
     ;;
 esac

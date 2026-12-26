@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
@@ -19,6 +20,7 @@ import {
   DEFAULT_WIDGETS,
   classifyComponent,
   getAccountReturns,
+  getPortfolioMetrics,
   getAccountsSummary,
   getConcentrations,
   getDividendSummary,
@@ -36,13 +38,24 @@ import {
   validateLayout,
 } from './lib/store.js';
 import { analyzeXtbBuffer } from './lib/xtb.js';
+import { isValidISODate } from './lib/nbp.js';
+import { xtbSp500Comparison } from './lib/benchmark.js';
+import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from './lib/import-drafts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const HOST = '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
+cleanupImportDrafts(getStorePath());
+
+function findImportDraft(token) {
+  let draft = store.drafts.get(token);
+  if (!draft) draft = loadImportDraft(getStorePath(), token);
+  if (draft) store.drafts.set(token, draft);
+  return draft;
+}
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -50,6 +63,24 @@ app.set('views', path.join(__dirname, 'views'));
 app.use('/static', express.static(path.join(__dirname, 'static')));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json({ limit: '5mb' }));
+
+app.use((req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.get('Origin');
+  if (req.get('Sec-Fetch-Site') === 'cross-site') {
+    return res.status(403).json({ error: 'Odrzucono żądanie z innej witryny.' });
+  }
+  if (origin) {
+    try {
+      if (new URL(origin).host !== req.get('host')) {
+        return res.status(403).json({ error: 'Odrzucono żądanie z innej witryny.' });
+      }
+    } catch {
+      return res.status(403).json({ error: 'Nieprawidłowe źródło żądania.' });
+    }
+  }
+  next();
+});
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -73,7 +104,7 @@ app.get('/healthz', (req, res) => {
 });
 
 // Portfolio dashboard
-app.get('/', (req, res) => {
+app.get('/', async (req, res) => {
   const today = todayISO();
   const currentYear = Number(today.slice(0, 4));
   const rawYear = String(req.query.dividend_year || '');
@@ -140,6 +171,8 @@ app.get('/', (req, res) => {
   const accSummary = getAccountsSummary();
   const composition = instrumentComposition(accSummary.accounts);
   const returnRows = getAccountReturns();
+  const portfolioMetrics = getPortfolioMetrics();
+  const benchmarkComparison = await xtbSp500Comparison(store.accounts, store.importBatches, store.transactions);
 
   const dashboardConfig = {
     layout: store.dashboardLayout.layout,
@@ -163,6 +196,8 @@ app.get('/', (req, res) => {
     dividend_years: dividendYears,
     dividend_quarters: dividendQuarters,
     return_rows: returnRows,
+    portfolio_metrics: portfolioMetrics,
+    benchmark_comparison: benchmarkComparison,
     ...accSummary,
     account_count_label: fmt.accountCountLabel(accSummary.accounts.length),
   });
@@ -191,7 +226,11 @@ app.post('/wealth/dashboard/layout/', (req, res) => {
 app.post('/wealth/goal/', (req, res) => {
   const raw = String(req.body.amount_pln || '').replace(',', '.');
   const amount = Number(raw);
-  if (!Number.isFinite(amount) || amount <= 0) {
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-8
+  ) {
     return res.redirect(
       '/?msg=' +
         encodeURIComponent(
@@ -448,11 +487,13 @@ app.all('/wealth/insights/', (req, res) => {
       const name = String(req.body.name || '').trim();
       const amount = Number(String(req.body.amount || '').replace(',', '.'));
       const deadline = String(req.body.deadline || '').trim();
-      if (name && Number.isFinite(amount) && amount > 0) {
+      if (name && Number.isFinite(amount) && amount > 0 && (!deadline || isValidISODate(deadline))) {
         store.preferences.named_goals.push({ name, amount, deadline });
         persistStore();
+      } else {
+        error = 'Podaj nazwę, dodatnią kwotę i poprawny termin celu.';
       }
-      return res.redirect('/wealth/insights/');
+      if (!error) return res.redirect('/wealth/insights/');
     }
     if (action === 'plan') {
       const stocks = Number(String(req.body.stocks || '').replace(',', '.'));
@@ -461,7 +502,11 @@ app.all('/wealth/insights/', (req, res) => {
       const other = Number(String(req.body.other || '').replace(',', '.'));
       const tolerance = Number(String(req.body.tolerance || '5').replace(',', '.'));
       const sum = stocks + bonds + cash + other;
-      if (Math.abs(sum - 100) > 0.01) {
+      if (![stocks, bonds, cash, other, tolerance].every(Number.isFinite) ||
+          [stocks, bonds, cash, other].some((value) => value < 0 || value > 100) ||
+          tolerance < 0 || tolerance > 100) {
+        error = 'Udziały i tolerancja muszą mieścić się w zakresie 0–100%.';
+      } else if (Math.abs(sum - 100) > 0.01) {
         error = 'Suma udziałów musi wynosić 100%.';
       } else {
         store.preferences.allocation_plan = {
@@ -653,11 +698,13 @@ app.post('/imports/xtb/', upload.single('report'), async (req, res) => {
     const analysis = await analyzeXtbBuffer(
       req.file.buffer,
       req.file.originalname,
-      String(req.body.account || '')
+      String(req.body.account || ''),
+      String(req.body.base_currency || 'PLN')
     );
     const token = crypto.randomBytes(16).toString('hex');
     const draft = { token, analysis, createdAt: Date.now() };
     store.drafts.set(token, draft);
+    saveImportDraft(getStorePath(), draft);
     return res.redirect(`/imports/xtb/${token}/`);
   } catch (err) {
     return res.render('imports/upload', {
@@ -668,7 +715,7 @@ app.post('/imports/xtb/', upload.single('report'), async (req, res) => {
 });
 
 app.get('/imports/xtb/:token/', (req, res) => {
-  const draft = store.drafts.get(req.params.token);
+  const draft = findImportDraft(req.params.token);
   if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
   const a = draft.analysis;
   const acc = store.accounts.find((x) => x.id === a.account_id);
@@ -684,18 +731,53 @@ app.get('/imports/xtb/:token/', (req, res) => {
 });
 
 app.post('/imports/xtb/:token/commit/', (req, res) => {
-  const draft = store.drafts.get(req.params.token);
+  const draft = findImportDraft(req.params.token);
   if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
   const a = draft.analysis;
 
+  // XTB exports are cumulative transaction ledgers with a current holdings
+  // snapshot. Keep one current snapshot per account and replace its imported
+  // transaction ledger on every accepted report to prevent duplicate flows.
+  store.importBatches = store.importBatches.filter((b) => b.account_id !== a.account_id);
+  store.transactions = store.transactions.filter((t) => !(t.account_id === a.account_id && t.source === 'report'));
+
+  const legacyPlnBatch = a.account_id === 'xtb-pln'
+    ? store.importBatches.find((b) => b.account_id === 'demo-xtb' && b.file_sha256 === a.sha256 && /^PLN_/i.test(b.file_name || ''))
+    : null;
   const duplicate = store.importBatches.some(
-    (b) => b.account_id === a.account_id && b.file_sha256 === a.sha256
+    (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256
   );
-  if (!duplicate) {
+  if (duplicate) {
+    // Re-importing the same file after a parser correction must refresh the
+    // stored snapshot; otherwise the duplicate guard leaves stale positions.
+    const existingBatch = store.importBatches.find(
+      (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256
+    );
+    if (existingBatch && legacyPlnBatch) {
+      existingBatch.account_id = 'xtb-pln';
+      if (!store.accounts.some((acc) => acc.id === 'xtb-pln')) {
+        store.accounts.push({ id: 'xtb-pln', label: 'XTB · portfel PLN', broker: 'XTB', base_currency: 'PLN' });
+      }
+      store.transactions.forEach((tx) => {
+        if (tx.account_id === 'demo-xtb' && tx.source === 'report') tx.account_id = 'xtb-pln';
+      });
+    }
+    if (existingBatch && (legacyPlnBatch || existingBatch.parser_version !== 'node-exceljs-1.1')) {
+      existingBatch.positions = a.position_snapshots;
+      existingBatch.cash_pln = a.account_cash_balance_pln ?? 0;
+      existingBatch.cash_known = a.account_cash_balance_pln !== null;
+      existingBatch.snapshot_complete = a.snapshot_complete;
+      existingBatch.report_date = a.report_date;
+      existingBatch.parser_version = 'node-exceljs-1.1';
+      persistStore();
+    }
+  } else {
     if (!store.accounts.some((acc) => acc.id === a.account_id)) {
       const label =
         a.account_id === 'xtb-ike'
           ? 'XTB IKE'
+          : a.account_id === 'xtb-pln'
+          ? 'XTB · portfel PLN'
           : a.account_id === 'xtb-ikze'
           ? 'XTB IKZE'
           : `XTB (${a.account_id})`;
@@ -703,17 +785,22 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
         id: a.account_id,
         label,
         broker: 'XTB',
-        base_currency: 'PLN',
+        base_currency: a.base_currency || 'PLN',
       });
+    } else if (a.base_currency) {
+      store.accounts.find((acc) => acc.id === a.account_id).base_currency = a.base_currency;
     }
     store.importBatches.push({
       id: store.nextBatchId++,
       account_id: a.account_id,
       file_name: a.file_name,
       file_sha256: a.sha256,
-      parser_version: 'node-exceljs-1.0',
+      parser_version: 'node-exceljs-1.1',
       imported_at: new Date().toISOString(),
       report_date: a.report_date,
+      base_currency: a.base_currency,
+      fx_rate: a.fx_rate,
+      fx_effective_date: a.fx_effective_date,
       snapshot_complete: a.snapshot_complete,
       positions: a.position_snapshots,
       cash_pln: a.account_cash_balance_pln ?? 0,
@@ -730,12 +817,19 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
     persistStore();
   }
   store.drafts.delete(req.params.token);
+  deleteImportDraft(getStorePath(), req.params.token);
   return res.redirect('/?msg=' + encodeURIComponent('Raport XTB został zapisany.'));
 });
 
 // Fallback for unmigrated routes
 app.use('/api', (req, res) => {
   res.status(501).json({ error: 'Not yet migrated' });
+});
+
+app.use((err, req, res, next) => {
+  console.error(`Request failed: ${err.message}`);
+  if (res.headersSent) return next(err);
+  res.status(500).send('Nie udało się wykonać operacji. Sprawdź log aplikacji i stan zapisu.');
 });
 
 app.listen(PORT, HOST, () => {

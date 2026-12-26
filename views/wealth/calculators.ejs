@@ -1,7 +1,6 @@
 <%- include('../partials/head', { pageTitle: 'Kalkulatory i dane · FreeFinAnalytics', activeNav: 'calculators' }) %>
 <div class="financial-forms">
 <section class="page-intro"><div><h1>Kalkulatory i dane</h1><p>Obliczenia na podstawie podanych danych. Sprawdź założenia przed użyciem wyniku.</p></div></section>
-<%- include('../partials/financial_dashboard', { return_rows }) %>
 <% if (result) { %>
 <section class="history-panel"><h2>Wynik</h2>
 <% if (action === 'bond') { %><p>Kapitał <%= fmt.pln(result.principal) %> PLN · Odsetki <%= fmt.pln(result.interest) %> PLN · Opłata <%= fmt.pln(result.fee) %> PLN · Netto <%= fmt.pln(result.net) %> PLN</p>

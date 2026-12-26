@@ -10,6 +10,11 @@ import {
   xirr,
 } from '../lib/calculations.js';
 import { pln, decimal3, floatformat, formatDatePL } from '../lib/format.js';
+import { unitizedXtbSnapshots } from '../lib/benchmark.js';
+import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from '../lib/import-drafts.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 test('xirr calculates accurate annualized return for single cashflow pair', () => {
   const rate = xirr([
@@ -86,4 +91,48 @@ test('format helpers format PLN, decimals, and Polish dates accurately', () => {
   assert.equal(decimal3(1.2345), '1,234');
   assert.equal(floatformat(12.345, 1), '12,3');
   assert.equal(formatDatePL('2026-04-05'), '05.04.2026');
+});
+
+test('unitized XTB NAV neutralizes an external deposit between snapshots', () => {
+  const accounts = [{ id: 'a', broker: 'XTB' }];
+  const batches = [
+    { id: 1, account_id: 'a', report_date: '2025-01-01', snapshot_complete: true, positions: [], cash_pln: 1000 },
+    { id: 2, account_id: 'a', report_date: '2025-02-01', snapshot_complete: true, positions: [], cash_pln: 2200 },
+  ];
+  const result = unitizedXtbSnapshots(accounts, batches, [{ account_id: 'a', type: 'DEPOSIT', amount: 1000, transaction_date: '2025-01-15' }]);
+  assert.equal(result.points[0].nav, 100);
+  assert.equal(result.points[1].nav, 110);
+  assert.equal(result.approximate_flows, true);
+});
+
+test('unitized XTB NAV ignores a paired transfer between XTB accounts', () => {
+  const accounts = [{ id: 'a', broker: 'XTB' }, { id: 'b', broker: 'XTB' }];
+  const batches = [
+    { id: 1, account_id: 'a', report_date: '2025-01-01', snapshot_complete: true, positions: [], cash_pln: 1000 },
+    { id: 2, account_id: 'a', report_date: '2025-02-01', snapshot_complete: true, positions: [], cash_pln: 900 },
+    { id: 3, account_id: 'b', report_date: '2025-01-01', snapshot_complete: true, positions: [], cash_pln: 1000 },
+    { id: 4, account_id: 'b', report_date: '2025-02-01', snapshot_complete: true, positions: [], cash_pln: 1100 },
+  ];
+  const transactions = [
+    { account_id: 'a', type: 'WITHDRAWAL', amount: 100, transaction_date: '2025-01-15', source_type: 'IKE withdrawal' },
+    { account_id: 'b', type: 'DEPOSIT', amount: 100, transaction_date: '2025-01-15', source_type: 'IKE deposit' },
+  ];
+  const result = unitizedXtbSnapshots(accounts, batches, transactions);
+  assert.equal(result.points[1].nav, 100);
+  assert.equal(result.approximate_flows, false);
+});
+
+test('import preview draft survives process restart and is removed after commit', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffa-draft-'));
+  const dbPath = path.join(dir, 'portfolio-state.json');
+  const draft = { token: '0123456789abcdef0123456789abcdef', createdAt: Date.now(), analysis: { report_date: '2026-12-21' } };
+  try {
+    saveImportDraft(dbPath, draft);
+    cleanupImportDrafts(dbPath);
+    assert.deepEqual(loadImportDraft(dbPath, draft.token), draft);
+    deleteImportDraft(dbPath, draft.token);
+    assert.equal(loadImportDraft(dbPath, draft.token), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

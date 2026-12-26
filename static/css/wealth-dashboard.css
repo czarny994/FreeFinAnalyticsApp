@@ -121,6 +121,7 @@
 .structure-center text:last-child { fill: #ffffff; font-family: var(--mono); font-size: 14px; font-weight: 700; }
 .structure-hint { text-align: center; color: var(--ink-muted); font-size: 10.5px; min-height: 15px; margin: 5px 0 0; }
 .structure-ring-shadow { fill: none; stroke: var(--surface-subtle); stroke-width: 34; }
+.structure-donut svg { filter: drop-shadow(0 5px 0 rgba(2, 6, 23, .6)) drop-shadow(0 10px 7px rgba(0, 0, 0, .35)); }
 .structure-gloss, .concentration-gloss { fill: none; stroke: transparent; pointer-events: none; }
 
 .chart-legend-tech {

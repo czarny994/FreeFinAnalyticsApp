@@ -12,6 +12,7 @@
 .allocation-card h2 { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .allocation-donut { position: relative; width: 124px; flex-shrink: 0; }
 .allocation-donut svg { display: block; width: 100%; }
+.allocation-donut svg { filter: drop-shadow(0 4px 0 rgba(2, 6, 23, .7)) drop-shadow(0 9px 7px rgba(0, 0, 0, .35)); }
 .allocation-segment { cursor: pointer; transition: stroke-width .15s, opacity .15s; outline: none; }
 .allocation-segment.is-active, .allocation-segment:focus-visible { stroke-width: 18; }
 .allocation-segment.allocation-0 { stroke: var(--accent); }

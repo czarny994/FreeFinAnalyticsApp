@@ -14,5 +14,5 @@ if %ERRORLEVEL%==0 (
   exit /b %ERRORLEVEL%
 )
 
-echo Blad: Nie znaleziono PowerShell. Uruchom 'npm start' (lokalnie) lub 'docker compose up -d --build' (Docker).
+echo Blad: Nie znaleziono PowerShell. Uruchom 'npm start', 'start.bat production' lub 'docker compose up -d --build'.
 exit /b 1
