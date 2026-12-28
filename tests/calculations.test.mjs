@@ -4,6 +4,7 @@ import {
   bondScenario,
   bondSchedule,
   chartData,
+  computePortfolioMetrics,
   limitStatus,
   realValue,
   wealthChart,
@@ -204,4 +205,69 @@ test('import preview draft survives process restart and is removed after commit'
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('xirr handles empty/single flows and leap years', () => {
+  assert.equal(xirr([]), null);
+  assert.equal(xirr([['2024-01-01', -1000]]), null);
+  const leapRate = xirr([
+    ['2024-01-01', -1000],
+    ['2025-01-01', 1100],
+  ]);
+  const expected = Math.pow(1.1, 365 / 366) - 1;
+  assert.ok(leapRate !== null && Math.abs(leapRate - expected) < 1e-6);
+});
+
+test('computePortfolioMetrics annualizes volatility and downside deviation using actual observation intervals', () => {
+  // Monthly snapshots (avg interval 30 days => periodsPerYear = 365 / 30)
+  const monthlyPoints = [
+    { date: '2025-01-01', nav: 100 },
+    { date: '2025-01-31', nav: 110 }, // +10%
+    { date: '2025-03-02', nav: 99 },  // -10%
+    { date: '2025-04-01', nav: 108.9 }, // +10%
+  ];
+  const monthly = computePortfolioMetrics(monthlyPoints, [], null, 0);
+  const expectedMonthlyPeriods = 365 / 30;
+  const r = [0.1, -0.1, 0.1];
+  const mean = r.reduce((a, b) => a + b, 0) / r.length;
+  const sampleStd = Math.sqrt(r.reduce((s, x) => s + (x - mean) ** 2, 0) / (r.length - 1));
+  const expectedVol = sampleStd * Math.sqrt(expectedMonthlyPeriods);
+  const expectedDownside = Math.sqrt((0.1 ** 2) / r.length) * Math.sqrt(expectedMonthlyPeriods);
+  assert.ok(Math.abs(monthly.volatility - expectedVol) < 1e-8);
+  assert.ok(Math.abs(monthly.periods_per_year - expectedMonthlyPeriods) < 1e-8);
+  assert.ok(Math.abs(monthly.max_drawdown - (-0.1)) < 1e-8);
+  assert.ok(Math.abs(monthly.twr - 0.089) < 1e-8);
+  assert.equal(monthly.cagr, null);
+  const ann = (108.9 / 100) ** (365 / 90) - 1;
+  assert.ok(Math.abs(monthly.sharpe - ann / expectedVol) < 1e-8);
+  assert.ok(Math.abs(monthly.sortino - ann / expectedDownside) < 1e-8);
+
+  // Daily snapshots (avg interval 1 day => periodsPerYear = 365)
+  const dailyPoints = [
+    { date: '2025-01-01', nav: 100 },
+    { date: '2025-01-02', nav: 101 },
+    { date: '2025-01-03', nav: 99.99 },
+  ];
+  const daily = computePortfolioMetrics(dailyPoints, [], null, 0);
+  assert.ok(Math.abs(daily.periods_per_year - 365) < 1e-8);
+
+  // Irregular snapshots (gaps: 10, 50, 120 => total 180, avg 60 days => 365 / 60)
+  const irregularPoints = [
+    { date: '2025-01-01', nav: 100 },
+    { date: '2025-01-11', nav: 105 },
+    { date: '2025-03-02', nav: 102 },
+    { date: '2025-06-30', nav: 112 },
+  ];
+  const irregular = computePortfolioMetrics(irregularPoints, [], null, 0);
+  assert.ok(Math.abs(irregular.periods_per_year - 365 / 60) < 1e-8);
+  assert.ok(irregular.volatility < daily.volatility);
+
+  // Full year CAGR
+  const yearlyPoints = [
+    { date: '2025-01-01', nav: 100 },
+    { date: '2026-01-01', nav: 121 },
+  ];
+  const yearly = computePortfolioMetrics(yearlyPoints, [['2025-01-01', -1000]], 1210, 0);
+  assert.ok(Math.abs(yearly.cagr - 0.21) < 1e-8);
+  assert.ok(yearly.xirr !== null && Math.abs(yearly.xirr - 0.21) < 1e-5);
 });

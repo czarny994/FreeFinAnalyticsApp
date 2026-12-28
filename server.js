@@ -81,12 +81,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.post('/settings/language/', (req, res) => {
-  updateLanguagePreference(store, req.body.language, persistStore);
-  const back = String(req.get('referer') || '/');
-  res.redirect(back.startsWith('/') ? back : '/');
-});
-
 app.use((req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const origin = req.get('Origin');
@@ -103,6 +97,25 @@ app.use((req, res, next) => {
     }
   }
   next();
+});
+
+app.post('/settings/language/', (req, res) => {
+  updateLanguagePreference(store, req.body.language, persistStore);
+  const back = String(req.get('referer') || '/');
+  let safeTarget = '/';
+  if (back.startsWith('/') && !back.startsWith('//')) {
+    safeTarget = back;
+  } else {
+    try {
+      const parsed = new URL(back);
+      if (parsed.host === req.get('host')) {
+        safeTarget = `${parsed.pathname}${parsed.search}`;
+      }
+    } catch {
+      safeTarget = '/';
+    }
+  }
+  res.redirect(safeTarget);
 });
 
 const upload = multer({
