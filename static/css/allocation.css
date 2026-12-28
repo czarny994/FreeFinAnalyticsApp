@@ -4,6 +4,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  container-type: inline-size;
   padding: 16px 18px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -11,6 +12,9 @@
 }
 .allocation-card h2 { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .allocation-donut { position: relative; width: 124px; flex-shrink: 0; }
+.allocation-card .donut-layout { justify-content: center; gap: clamp(12px, 2cqw, 24px); }
+.allocation-card .allocation-donut { width: min(100%, clamp(124px, 30cqw, 210px)); }
+.allocation-card .allocation-legend { width: min(100%, 220px); flex: 0 1 220px; }
 .allocation-donut svg { display: block; width: 100%; }
 .allocation-donut svg { filter: drop-shadow(0 4px 0 rgba(2, 6, 23, .7)) drop-shadow(0 9px 7px rgba(0, 0, 0, .35)); }
 .allocation-segment { cursor: pointer; transition: stroke-width .15s, opacity .15s; outline: none; }

@@ -1,0 +1,35 @@
+<%- include('../partials/head', { pageTitle: 'Obligacje · FreeFinAnalytics', activeNav: 'bonds' }) %>
+<main class="page-wrap">
+  <section class="page-intro"><div><div class="eyebrow">PORTFEL</div><h1>Obligacje skarbowe</h1><p class="intro-copy">Wycena zakupionych obligacji według parametrów emisji i dostępnych danych makro.</p></div></section>
+  <% if (error) { %><div class="flash-message" role="alert"><%= error %></div><% } %>
+  <section class="history-panel bond-kpis">
+    <div><span class="wealth-kicker">WARTOŚĆ BRUTTO</span><strong><%= fmt.pln(currentGross) %> PLN</strong><small>Przed opłatą i podatkiem</small></div>
+    <div><span class="wealth-kicker">NETTO PRZY WCZEŚNIEJSZYM WYKUPIE</span><strong><%= fmt.pln(currentNet) %> PLN</strong></div>
+    <div><span class="wealth-kicker">ZYSK NAROSŁY NETTO</span><strong><%= fmt.pln(accruedNet) %> PLN</strong></div>
+    <div><span class="wealth-kicker">AKTYWNE OBLIGACJE</span><strong><%= lots.filter(x => !x.matured).length %></strong></div>
+  </section>
+  <section class="history-panel">
+    <div class="card-head"><div><span class="wealth-kicker">NOWY ZAKUP</span><h2>Dodaj obligacje</h2></div></div>
+    <% if (!catalog.length) { %><p class="benchmark-message">Nie udało się pobrać katalogu bieżących emisji. Spróbuj ponownie później. Starsze emisje wymagają dostępnych warunków listu emisyjnego.</p><% } %>
+    <form method="post" action="/bonds/" class="bond-form">
+      <label>Seria<input name="series_code" list="bond-series-list" required pattern="(OTS|ROR|DOR|TOS|COI|EDO|ROS|ROD)[0-9]{4}" placeholder="np. EDO1236" value="<%= values.series_code || '' %>"><datalist id="bond-series-list"><% for (const item of catalog) { %><option value="<%= item.series_code %>"><%= item.bond_type %> · <%= item.first_period_rate %>%</option><% } %></datalist></label>
+      <label>Data zakupu<input type="date" name="purchase_date" required value="<%= values.purchase_date || today %>"></label>
+      <label>Liczba sztuk<input type="number" min="1" step="1" name="quantity" required value="<%= values.quantity || '' %>"></label>
+      <label>Cena zakupu<select name="unit_price"><option value="100">100,00 PLN</option><option value="99.9">99,90 PLN · zamiana</option></select></label>
+      <label>Opakowanie podatkowe<select name="tax_wrapper"><option value="STANDARD">Standardowe</option><option value="IKE">IKE</option><option value="IKZE">IKZE</option></select></label>
+      <label>Bank<select name="broker"><option value="">Nie podano</option><option value="PKO">PKO BP</option><option value="PEKAO">Pekao</option></select></label>
+      <button class="button button-primary" type="submit">Dodaj zakup</button>
+    </form>
+  </section>
+  <section class="history-panel"><div class="card-head"><div><span class="wealth-kicker">PORTFEL</span><h2>Posiadane obligacje</h2></div></div>
+    <% if (!lots.length) { %><p>Dodaj pierwszy zakup, aby zobaczyć wycenę i kalendarz.</p><% } else { %>
+    <div class="bond-table-wrap"><table class="bond-table"><thead><tr><th>Seria</th><th>Zakup</th><th>Sztuki</th><th>Wykup</th><th>Narosłe i skapitalizowane odsetki</th><th>Wypłacone odsetki brutto</th><th>Wartość brutto</th><th>Opłata</th><th>Podatek</th><th>Netto przy wykupie</th><th>Stan</th></tr></thead><tbody>
+    <% for (const lot of lots) { %><tr><td><strong><%= lot.series_code %></strong><small><%= lot.broker || 'Bank niepodany' %> · <%= lot.tax_wrapper %></small></td><td><%= lot.purchase_date %></td><td><%= lot.quantity %></td><td><%= lot.maturity_date || '—' %></td><% if (lot.valuation.complete) { %><td><%= fmt.pln(lot.valuation.accrued_interest) %> PLN</td><td><%= fmt.pln(lot.valuation.paid_interest) %> PLN</td><td><%= fmt.pln(lot.valuation.gross_value) %> PLN</td><td><%= fmt.pln(lot.valuation.fee) %> PLN</td><td><%= fmt.pln(lot.valuation.tax) %> PLN</td><td><strong><%= fmt.pln(lot.valuation.net_redemption_value) %> PLN</strong></td><td><%= lot.matured ? 'Po wykupie' : 'Aktywna' %></td><% } else { %><td colspan="6" class="benchmark-message"><%= lot.valuation.reason %></td><td>Brak wyceny</td><% } %></tr>
+    <% if (lot.alert && !lot.matured) { const candidates = catalog.filter(x => x.series_code !== lot.series_code); %><tr><td colspan="11"><strong>Wykup zbliża się: <%= lot.maturity_date %>.</strong> <form method="post" action="/bonds/<%= lot.id %>/roll/" class="bond-roll"><select name="series_code" required><% for (const candidate of candidates) { %><option value="<%= candidate.series_code %>"><%= candidate.series_code %> · <%= candidate.first_period_rate %>%</option><% } %></select><button class="button button-secondary">Zroluj za 99,90 PLN</button></form></td></tr><% } %>
+    <% } %></tbody></table></div><% } %>
+  </section>
+  <section class="history-panel bond-calendar-panel"><div class="card-head"><div><span class="wealth-kicker">KALENDARZ</span><h2>Terminy wykupu</h2><p class="bond-calendar-subtitle">Daty zwrotu kapitału dla aktywnych emisji.</p></div></div>
+    <% if (!events.length) { %><p class="bond-calendar-empty">Brak aktywnych obligacji z terminem wykupu.</p><% } else { %><ol class="bond-events" aria-label="Pozioma oś czasu wykupów"><% for (const event of events) { const daysRemaining = Math.max(0, Math.round((new Date(event.date + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000)); %><li class="bond-event is-maturity"><span class="bond-event-date"><strong><%= fmt.formatDatePL(event.date) %></strong><small><%= daysRemaining === 0 ? 'Dzisiaj' : 'Za ' + daysRemaining + ' dni' %></small></span><span class="bond-event-marker" aria-hidden="true"></span><span class="bond-event-details"><strong>Wykup obligacji</strong><small><%= event.series_code %> · <%= event.quantity %> szt.</small></span></li><% } %></ol><% } %>
+  </section>
+</main>
+<%- include('../partials/foot') %>

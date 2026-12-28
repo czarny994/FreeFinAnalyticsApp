@@ -172,6 +172,9 @@
 .dividend-section-head { justify-content: space-between; }
 .dividend-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
 .ticker-chip { background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink); padding: 2px 7px; border-radius: 4px; font-family: var(--mono); font-weight: 700; font-size: 11px; }
+.dividend-instrument-name { display:block; margin-top:4px; color:var(--ink-muted); font-size:10px; }
+.table-sort { display:inline-flex; align-items:center; gap:5px; padding:0; border:0; color:inherit; background:none; font:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; }
+.table-sort:hover,.table-sort:focus-visible { color:var(--accent); }
 .dividend-table .net-cell { font-family: var(--mono); font-weight: 700; color: var(--green); }
 
 .module-search { margin: 16px 0 22px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
@@ -192,6 +195,18 @@
 .savings-tile .savings-negative { color: var(--red); }
 .savings-months { margin-top: 14px; border-top: 1px solid var(--border); }
 .savings-bars { display: flex; gap: 16px; overflow-x: auto; padding: 14px 4px; }
+.savings-bars-monthly { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 10px; overflow: visible; }
+.savings-bars-monthly .savings-column { min-width: 0; }
+.savings-chart-wrap { position: relative; width: 100%; overflow: hidden; padding: 10px 0 0; }
+.savings-chart { display: block; width: 100%; height: auto; min-height: 220px; }
+.savings-axis { stroke: var(--border); stroke-width: 1; }
+.savings-zero { stroke: var(--ink-muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.savings-y-label,.savings-x-label { fill: var(--ink-muted); font: 10px var(--mono); }
+.savings-chart-bar { fill: var(--accent); }
+.savings-chart-bar.negative { fill: var(--red); }
+.savings-chart-bar { cursor: crosshair; pointer-events: all; }
+.savings-chart-bar:hover,.savings-chart-bar:focus { filter: brightness(1.25); outline: none; }
+.savings-chart-tooltip { position: absolute; z-index: 3; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: 600 11px var(--mono); box-shadow: 0 8px 24px #0005; pointer-events: none; white-space: nowrap; }
 .savings-column { flex: 1 0 90px; min-width: 0; display: grid; grid-template-rows: 28px 130px 22px; gap: 6px; text-align: center; align-items: end; }
 .savings-column strong { font-family: var(--mono); font-size: 12px; color: var(--green); }
 .savings-column span { color: var(--ink-muted); font-family: var(--mono); font-size: 11px; }

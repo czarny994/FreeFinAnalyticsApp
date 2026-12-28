@@ -32,15 +32,21 @@ import {
   persistStore,
   saveValuation,
   stateOn,
+  exportStoreState,
+  restoreStoreState,
   store,
   todayISO,
   totalHistory,
   validateLayout,
 } from './lib/store.js';
 import { analyzeXtbBuffer } from './lib/xtb.js';
+import { normalizeLanguage, updateLanguagePreference } from './lib/language.js';
+import { BOND_TYPES, validateBondLot, valueBondLot, bondEvents, maturityDate as maturityDateForRoll } from './lib/bonds.js';
+import { refreshBondCatalog, refreshMacroRates, fetchBondSeriesParams, getCatalogCache, getMacroCache } from './lib/bond-data.js';
 import { isValidISODate } from './lib/nbp.js';
 import { BENCHMARKS, xtbSp500Comparison } from './lib/benchmark.js';
 import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from './lib/import-drafts.js';
+import { instrumentIconPath, warmInstrumentIconCache } from './lib/instrument-icons.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -61,8 +67,25 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 app.use('/static', express.static(path.join(__dirname, 'static')));
+app.get('/instrument-icons/:filename', (req, res) => {
+  const iconPath = instrumentIconPath(req.params.filename, path.dirname(getStorePath()));
+  if (!iconPath) return res.sendStatus(404);
+  res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+  return res.sendFile(iconPath);
+});
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json({ limit: '5mb' }));
+
+app.use((req, res, next) => {
+  res.locals.language = normalizeLanguage(store.preferences.language);
+  next();
+});
+
+app.post('/settings/language/', (req, res) => {
+  updateLanguagePreference(store, req.body.language, persistStore);
+  const back = String(req.get('referer') || '/');
+  res.redirect(back.startsWith('/') ? back : '/');
+});
 
 app.use((req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -89,7 +112,7 @@ const upload = multer({
 
 app.use((req, res, next) => {
   res.locals.fmt = fmt;
-  res.locals.appEnv = process.env.ANALIZATOR_ENV || 'development';
+  res.locals.appEnv = process.env.ANALIZATOR_ENV || 'production';
   res.locals.projectOrigin = 'FreeFinAnalytics/czarny994';
   res.locals.projectAuthor = 'czarny994';
   res.locals.messages = [];
@@ -103,13 +126,36 @@ app.get('/healthz', (req, res) => {
   res.status(200).json({ status: 'ok', uptime: Math.round(process.uptime()) });
 });
 
+app.get('/settings/data/', (req, res) => {
+  res.render('settings/data', { activeNav: 'data', error: req.query.error || null, success: req.query.success || null });
+});
+
+app.get('/settings/data/export/', (req, res) => {
+  const filename = `freefinanalytics-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(JSON.stringify(exportStoreState(), null, 2));
+});
+
+app.post('/settings/data/import/', upload.single('backup'), (req, res) => {
+  if (req.body.confirm !== 'yes' || !req.file || req.file.size > 25 * 1024 * 1024) {
+    return res.status(400).send('Wybierz poprawny plik kopii i potwierdź zastąpienie danych.');
+  }
+  try {
+    restoreStoreState(JSON.parse(req.file.buffer.toString('utf8')));
+    return res.redirect(303, '/settings/data/?success=imported');
+  } catch {
+    return res.status(400).send('Nie udało się przywrócić kopii. Sprawdź, czy plik pochodzi z FreeFinAnalytics.');
+  }
+});
+
 // Portfolio dashboard
 app.get('/', async (req, res) => {
   const today = todayISO();
   const currentYear = Number(today.slice(0, 4));
   const rawYear = String(req.query.dividend_year || '');
   const dividendYear =
-    /^\d{4}$/.test(rawYear) && Number(rawYear) >= 1900 && Number(rawYear) <= 2100
+    /^\d{4}$/.test(rawYear) && Number(rawYear) >= 2000 && Number(rawYear) <= 2100
       ? Number(rawYear)
       : currentYear;
 
@@ -169,6 +215,12 @@ app.get('/', async (req, res) => {
   }
 
   const accSummary = getAccountsSummary();
+  const localIcons = warmInstrumentIconCache(accSummary.accounts.flatMap((account) => account.positions), path.dirname(getStorePath()));
+  for (const account of accSummary.accounts) {
+    for (const position of account.positions) {
+      if (localIcons[position.ticker]) position.icon_url = localIcons[position.ticker];
+    }
+  }
   const composition = instrumentComposition(accSummary.accounts);
   const returnRows = getAccountReturns();
   const portfolioMetrics = getPortfolioMetrics();
@@ -307,6 +359,86 @@ app.get('/wealth/', (req, res) => {
   res.render('wealth/list', { modules, query, instruments });
 });
 
+app.get('/bonds/', async (req, res) => {
+  let catalog = {};
+  try { catalog = await refreshBondCatalog(); } catch { catalog = getCatalogCache()?.series || {}; }
+  const oldMacro = JSON.stringify(store.macroRates || []);
+  let macroRates = [];
+  try { macroRates = await refreshMacroRates(); } catch { macroRates = getMacroCache()?.rates || []; }
+  const beforeCatalogCount = Object.keys(store.bondSeriesParams).length;
+  store.bondSeriesParams = { ...store.bondSeriesParams, ...catalog };
+  for (const lot of store.bondLots) {
+    if (!store.bondSeriesParams[lot.series_code]) {
+      try { store.bondSeriesParams[lot.series_code] = await fetchBondSeriesParams(lot.series_code); } catch { /* render with a visible missing-data state */ }
+    }
+  }
+  store.macroRates = macroRates;
+  const today = todayISO();
+  let stateChanged = Object.keys(store.bondSeriesParams).length !== beforeCatalogCount || JSON.stringify(macroRates) !== oldMacro;
+  for (const lot of store.bondLots) {
+    const maturity = maturityDateForRoll(lot, store.bondSeriesParams[lot.series_code]);
+    if (lot.status !== 'REDEEMED' && maturity && today >= maturity) {
+      lot.status = 'REDEEMED'; lot.redemption_date = maturity; stateChanged = true;
+    }
+  }
+  if (stateChanged) persistStore();
+  const lots = store.bondLots.map((lot) => {
+    const params = store.bondSeriesParams[lot.series_code];
+    const valuation = valueBondLot(lot, params, today, store.macroRates);
+    const maturity = valuation.maturity_date;
+    return { ...lot, valuation, maturity_date: maturity, matured: Boolean(maturity && today >= maturity), alert: Boolean(maturity && maturity >= today && (new Date(`${maturity}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000 <= 14) };
+  });
+  const completeLots = lots.filter((lot) => lot.valuation.complete && !lot.matured);
+  const currentGross = completeLots.reduce((sum, lot) => sum + lot.valuation.gross_value, 0);
+  const currentNet = completeLots.reduce((sum, lot) => sum + lot.valuation.net_redemption_value, 0);
+  const invested = completeLots.reduce((sum, lot) => sum + lot.unit_price * lot.quantity, 0);
+  const accruedNet = currentNet - invested;
+  const events = lots.filter((lot) => lot.valuation.complete && !lot.matured && lot.maturity_date).map((lot) => ({
+    date: lot.maturity_date, type: 'maturity', lot_id: lot.id, series_code: lot.series_code,
+    bond_type: lot.bond_type, quantity: lot.quantity,
+  })).sort((a, b) => a.date.localeCompare(b.date));
+  const active = completeLots;
+  const valueBy = (predicate) => active.filter(predicate).reduce((sum, lot) => sum + lot.valuation.net_redemption_value, 0);
+  const total = currentNet || 0;
+  const byType = { fixed: valueBy((lot) => ['OTS', 'TOS'].includes(lot.bond_type)), nbp: valueBy((lot) => ['ROR', 'DOR'].includes(lot.bond_type)), inflation: valueBy((lot) => ['COI', 'EDO', 'ROS', 'ROD'].includes(lot.bond_type)) };
+  const byWrapper = { standard: valueBy((lot) => lot.tax_wrapper === 'STANDARD'), taxAdvantaged: valueBy((lot) => lot.tax_wrapper !== 'STANDARD') };
+  res.render('bonds/index', { lots, catalog: Object.values(store.bondSeriesParams), events, currentGross, currentNet, accruedNet, byType, byWrapper, total, today, error: null, values: {} });
+});
+
+app.post('/bonds/', upload.none(), async (req, res) => {
+  try {
+    const lotParams = await fetchBondSeriesParams(req.body.series_code);
+    store.bondSeriesParams = { ...store.bondSeriesParams, [lotParams.series_code]: lotParams };
+    const lot = validateBondLot(req.body, store.bondSeriesParams);
+    lot.id = crypto.randomUUID();
+    lot.portfolio_id = 'default';
+    lot.status = 'ACTIVE';
+    lot.redemption_date = null;
+    store.bondLots.push(lot);
+    store.nextBondLotId = Number(store.nextBondLotId || 1) + 1;
+    persistStore();
+    return res.redirect('/bonds/');
+  } catch (error) {
+    const catalog = { ...(getCatalogCache()?.series || {}), ...store.bondSeriesParams };
+    return res.status(400).render('bonds/index', { lots: [], catalog: Object.values(catalog), events: [], currentGross: 0, currentNet: 0, accruedNet: 0, byType: {}, byWrapper: {}, total: 0, today: todayISO(), error: error.message, values: req.body });
+  }
+});
+
+app.post('/bonds/:id/roll/', async (req, res) => {
+  const source = store.bondLots.find((lot) => lot.id === req.params.id);
+  if (!source) return res.status(404).send('Nie znaleziono transzy.');
+  const targetCode = String(req.body.series_code || '').toUpperCase();
+  let params = store.bondSeriesParams[targetCode];
+  if (!params) { try { params = await fetchBondSeriesParams(targetCode); } catch { params = null; } }
+  if (params) store.bondSeriesParams[targetCode] = params;
+  if (!params) return res.redirect('/bonds/?error=series');
+  const date = maturityDateForRoll(source, store.bondSeriesParams[source.series_code]);
+  store.bondLots.push({ ...validateBondLot({ series_code: targetCode, purchase_date: date, quantity: source.quantity, unit_price: 99.9, tax_wrapper: source.tax_wrapper, broker: source.broker }, store.bondSeriesParams), id: crypto.randomUUID(), portfolio_id: source.portfolio_id || 'default', status: 'ACTIVE', redemption_date: null, rolled_from: source.id });
+  source.status = 'REDEEMED'; source.redemption_date = date;
+  persistStore();
+  return res.redirect('/bonds/');
+});
+
 // Create wealth module
 app.get('/wealth/new/', (req, res) => {
   const modal = req.query.modal === '1' || req.get('X-Requested-With') === 'XMLHttpRequest';
@@ -381,95 +513,7 @@ app.post('/wealth/new/', upload.none(), (req, res) => {
   return res.render('wealth/form', { ...viewData, title: 'Dodaj moduł' });
 });
 
-// Financial calculators
-app.all('/wealth/calculators/', (req, res) => {
-  let action = null;
-  let result = null;
-  let error = null;
-
-  if (req.method === 'POST') {
-    action = String(req.body.action || '');
-    try {
-      if (action === 'bond') {
-        const units = Number(req.body.units);
-        const face = Number(String(req.body.face || '').replace(',', '.'));
-        const annualRate = Number(String(req.body.annual_rate || '').replace(',', '.'));
-        const years = Number(req.body.years);
-        const taxRate = Number(String(req.body.tax_rate || '19').replace(',', '.'));
-        const exitFee = Number(String(req.body.exit_fee || '0').replace(',', '.'));
-        const method = req.body.method || 'capitalized';
-        const rawRates = String(req.body.rates || '').trim();
-        let rates = null;
-        if (rawRates) {
-          rates = rawRates
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
-            .map((l) => Number(l.replace(',', '.')));
-          if (rates.length !== years) {
-            throw new Error('Podaj jedną stopę 0–100 na każdy rok kapitalizacji.');
-          }
-        } else if (years > 0) {
-          rates = Array(years).fill(annualRate);
-        }
-        result = rates
-          ? bondSchedule(units, face, rates, taxRate, exitFee, method === 'capitalized')
-          : bondScenario(units, face, annualRate, 0, taxRate, exitFee);
-      } else if (action === 'return') {
-        const start = String(req.body.start || '');
-        const end = String(req.body.end || '');
-        const invested = Number(String(req.body.invested || '').replace(',', '.'));
-        const finalVal = Number(String(req.body.final || '').replace(',', '.'));
-        if (!start || !end || end <= start) {
-          throw new Error('Data końcowa musi być późniejsza.');
-        }
-        const extraFlows = [];
-        const rawFlows = String(req.body.flows || '').trim();
-        if (rawFlows) {
-          for (const line of rawFlows.split(/\r?\n/)) {
-            if (!line.trim()) continue;
-            const [day, amountStr] = line.split(',');
-            const d = (day || '').trim();
-            const val = Number((amountStr || '').trim());
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(val)) {
-              throw new Error('Użyj formatu YYYY-MM-DD,kwota w każdym wierszu.');
-            }
-            if (d < start || d > end) {
-              throw new Error('Przepływy muszą mieścić się w okresie wyceny.');
-            }
-            extraFlows.push([d, val]);
-          }
-        }
-        const rate = xirr([[start, -invested], [end, finalVal], ...extraFlows]);
-        result = { rate: rate !== null ? rate * 100 : null };
-      } else if (action === 'limit') {
-        result = limitStatus(
-          Number(req.body.year),
-          String(req.body.kind || ''),
-          Number(String(req.body.contributions || '').replace(',', '.'))
-        );
-      } else if (action === 'real') {
-        result = {
-          real: realValue(
-            Number(req.body.amount),
-            Number(req.body.payment_index),
-            Number(req.body.base_index)
-          ),
-        };
-      }
-    } catch (err) {
-      error = err.message;
-    }
-  }
-
-  res.render('wealth/calculators', {
-    return_rows: getAccountReturns(),
-    result,
-    action,
-    error,
-    today: todayISO(),
-  });
-});
+app.all('/wealth/calculators/', (req, res) => res.redirect(301, '/wealth/insights/'));
 
 // Insights and allocation plan
 app.all('/wealth/insights/', (req, res) => {
@@ -674,10 +718,12 @@ app.get('/dividends/', (req, res) => {
 
   const summary = getDividendSummary(year);
   const quarters = getQuarterlyDividends(chartYear);
+  const years = [...new Set(store.transactions.filter((tx) => tx.type === 'DIVIDEND').map((tx) => Number(tx.transaction_date.slice(0, 4))).filter((value) => value >= 2000))].sort((a, b) => b - a);
 
   res.render('transactions/dividends', {
     year,
     chart_year: chartYear,
+    years: years.includes(currentYear) ? years : [currentYear, ...years],
     period,
     summary,
     quarters,
@@ -738,7 +784,7 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
   const a = draft.analysis;
 
   // Keep dated snapshots for NAV history; replace only the same report date.
-  store.importBatches = store.importBatches.filter((b) => !(b.account_id === a.account_id && b.report_date === a.report_date));
+  store.importBatches = store.importBatches.filter((b) => !(b.account_id === a.account_id && b.report_date === a.report_date && b.file_sha256 !== a.sha256));
 
   const legacyPlnBatch = a.account_id === 'xtb-pln'
     ? store.importBatches.find((b) => b.account_id === 'demo-xtb' && b.file_sha256 === a.sha256 && /^PLN_/i.test(b.file_name || ''))
@@ -748,7 +794,8 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
   );
   if (duplicate) {
     // Re-importing the same file after a parser correction must refresh the
-    // stored snapshot; otherwise the duplicate guard leaves stale positions.
+    // stored snapshot and transactions; otherwise the duplicate guard leaves
+    // stale dividend metadata (including ticker and instrument name).
     const existingBatch = store.importBatches.find(
       (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256
     );
@@ -761,13 +808,22 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
         if (tx.account_id === 'demo-xtb' && tx.source === 'report') tx.account_id = 'xtb-pln';
       });
     }
-    if (existingBatch && (legacyPlnBatch || existingBatch.parser_version !== 'node-exceljs-1.1')) {
+    if (existingBatch) {
+      const previousAccounts = new Set([a.account_id, existingBatch.account_id, legacyPlnBatch ? 'demo-xtb' : null].filter(Boolean));
+      const hashPrefix = a.sha256.slice(0, 10);
+      const transactionPrefixes = [...previousAccounts].map((accountId) => `imp-${accountId}-${hashPrefix}-`);
+      store.transactions = store.transactions.filter((tx) =>
+        tx.source !== 'report' || !transactionPrefixes.some((prefix) => String(tx.id || '').startsWith(prefix))
+      );
+      a.transactions.forEach((tx, idx) => {
+        store.transactions.push({ id: `imp-${a.account_id}-${hashPrefix}-${idx}`, account_id: a.account_id, ...tx, source: 'report' });
+      });
       existingBatch.positions = a.position_snapshots;
       existingBatch.cash_pln = a.account_cash_balance_pln ?? 0;
       existingBatch.cash_known = a.account_cash_balance_pln !== null;
       existingBatch.snapshot_complete = a.snapshot_complete;
       existingBatch.report_date = a.report_date;
-      existingBatch.parser_version = 'node-exceljs-1.1';
+      existingBatch.parser_version = 'node-exceljs-1.2';
       persistStore();
     }
   } else {
@@ -794,7 +850,7 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
       account_id: a.account_id,
       file_name: a.file_name,
       file_sha256: a.sha256,
-      parser_version: 'node-exceljs-1.1',
+      parser_version: 'node-exceljs-1.2',
       imported_at: new Date().toISOString(),
       report_date: a.report_date,
       base_currency: a.base_currency,

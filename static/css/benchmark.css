@@ -16,4 +16,3 @@
 .benchmark-line { fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }.benchmark-line.portfolio { stroke:#38bdf8; }.benchmark-line.sp500 { stroke:#f59e0b; }
 .benchmark-point.portfolio { fill:#38bdf8; }.benchmark-point.sp500 { fill:#f59e0b; }
 .benchmark-source { display:block; margin-top:3px; font-size:9px; }
-.concentration-panel .structure-donut svg { filter: drop-shadow(0 5px 0 rgba(2, 6, 23, .6)) drop-shadow(0 10px 7px rgba(0, 0, 0, .35)); }

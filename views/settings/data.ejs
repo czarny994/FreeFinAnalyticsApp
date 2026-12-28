@@ -1,0 +1,46 @@
+<%- include('../partials/head', { pageTitle: 'Kopia danych · FreeFinAnalytics', activeNav: 'data' }) %>
+<div class="data-page">
+  <header class="data-hero">
+    <div class="data-hero-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></svg></div>
+    <div><div class="eyebrow">USTAWIENIA / BEZPIECZEŃSTWO</div><h1>Kopia danych</h1><p class="intro-copy">Zapisz dane portfela i przenieś je bezpiecznie na inne urządzenie.</p></div>
+  </header>
+  <% if (success) { %><div class="data-notice data-notice-success" role="status"><span aria-hidden="true">✓</span><div><strong>Przywracanie zakończone</strong><p>Dane zostały przywrócone z kopii.</p></div></div><% } %>
+  <% if (error) { %><div class="data-notice data-notice-error" role="alert"><span aria-hidden="true">!</span><div><strong>Nie udało się wykonać operacji</strong><p><%= error %></p></div></div><% } %>
+  <div class="data-grid">
+    <section class="data-card data-export-card">
+      <div class="data-card-top"><span class="data-step">01</span><span class="data-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg></span></div>
+      <h2>Pobierz kopię</h2><p class="data-card-copy">Zapisz wszystkie dane aplikacji w jednym pliku, gotowym do przeniesienia.</p>
+      <a class="button button-primary data-action" href="/settings/data/export/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>Pobierz kopię danych</a>
+      <span class="data-meta">FORMAT JSON · DANE PRYWATNE</span>
+    </section>
+    <section class="data-card data-restore-card">
+      <div class="data-card-top"><span class="data-step">02</span><span class="data-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></span></div>
+      <h2>Przywróć z pliku</h2><p class="data-card-copy">Wybierz wcześniej pobraną kopię FreeFinAnalytics.</p>
+      <form method="post" action="/settings/data/import/" enctype="multipart/form-data" class="data-restore-form">
+        <label class="data-file-picker" for="backup"><input id="backup" type="file" name="backup" accept=".json,application/json" required><span class="data-file-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 15h8M8 18h5"/></svg></span><span class="data-file-text"><strong class="data-file-title">Wybierz plik kopii</strong><small>Plik JSON · maksymalnie 25 MB</small></span><span class="data-file-button">Przeglądaj</span></label>
+        <p class="data-selected-file" aria-live="polite">Nie wybrano pliku</p>
+        <label class="data-confirm"><input type="checkbox" name="confirm" value="yes" required><span>Rozumiem, że przywrócenie zastąpi obecne dane.</span></label>
+        <button class="button button-primary data-action" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>Przywróć dane z pliku</button>
+      </form>
+    </section>
+  </div>
+  <aside class="data-warning"><span class="data-warning-icon" aria-hidden="true">!</span><div><strong>Przywrócenie zastępuje bieżące dane</strong><p>Przed importem aplikacja automatycznie zapisuje kopię awaryjną. Plik kopii zawiera poufne dane finansowe — przechowuj i przesyłaj go bezpiecznie.</p></div></aside>
+  <section class="data-transfer"><div><span class="data-transfer-kicker">PRZENOSZENIE</span><h2>Nowe urządzenie? To tylko trzy kroki.</h2></div><ol><li><span>1</span><p>Na starym urządzeniu pobierz kopię danych.</p></li><li><span>2</span><p>Przenieś plik JSON bezpiecznym kanałem.</p></li><li><span>3</span><p>Na nowym urządzeniu wgraj plik i potwierdź przywrócenie.</p></li></ol><p class="data-transfer-foot">Działa tak samo lokalnie i w Dockerze. Raport XTB (.xlsx) nie jest kopią wszystkich danych.</p></section>
+</div>
+<script>
+  document.querySelector('#backup')?.addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    const title = document.querySelector('.data-file-title');
+    const selected = document.querySelector('.data-selected-file');
+    if (file) {
+      title.textContent = file.name;
+      selected.textContent = `${(file.size / 1024 / 1024).toFixed(2)} MB · wybrany plik`;
+      selected.classList.add('is-selected');
+    } else {
+      title.textContent = 'Wybierz plik kopii';
+      selected.textContent = 'Nie wybrano pliku';
+      selected.classList.remove('is-selected');
+    }
+  });
+</script>
+<%- include('../partials/foot') %>

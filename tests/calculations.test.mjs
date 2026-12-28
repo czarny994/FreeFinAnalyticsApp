@@ -11,6 +11,7 @@ import {
 } from '../lib/calculations.js';
 import { pln, decimal3, floatformat, formatDatePL } from '../lib/format.js';
 import { unitizedXtbSnapshots, xtbSp500Comparison } from '../lib/benchmark.js';
+import { nbpMidRatesForDates } from '../lib/nbp.js';
 import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from '../lib/import-drafts.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -148,6 +149,44 @@ test('benchmark pads Yahoo range for Sunday snapshot and normalizes with prior N
   } finally {
     if (prevRoot === undefined) delete process.env.ANALIZATOR_DATA_ROOT;
     else process.env.ANALIZATOR_DATA_ROOT = prevRoot;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('NBP FX cache reuses covered dates and only fetches a new tail after its cache check expires', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffa-fx-incremental-'));
+  const previous = process.env.ANALIZATOR_DATA_ROOT;
+  process.env.ANALIZATOR_DATA_ROOT = dir;
+  const calls = [];
+  try {
+    const fetchMock = async (url) => {
+      calls.push(String(url));
+      return { ok: true, status: 200, json: async () => ({ rates: [
+        { effectiveDate: '2026-11-27', mid: 4.0 },
+        { effectiveDate: '2026-12-01', mid: 4.1 },
+      ] }) };
+    };
+    await nbpMidRatesForDates('USD', ['2026-11-29', '2026-12-01'], fetchMock);
+    assert.equal(calls.length, 1);
+    await nbpMidRatesForDates('USD', ['2026-11-29', '2026-12-01'], async () => { throw new Error('covered dates must use cache'); });
+    assert.equal(calls.length, 1);
+
+    const cachePath = path.join(dir, 'benchmark-cache', 'fx-USD.json');
+    const cache = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    cache.fetched_at = 1;
+    fs.writeFileSync(cachePath, JSON.stringify(cache));
+    const expanded = await nbpMidRatesForDates('USD', ['2026-12-03'], async (url) => {
+      calls.push(String(url));
+      return { ok: true, status: 200, json: async () => ({ rates: [
+        { effectiveDate: '2026-12-01', mid: 4.1 },
+        { effectiveDate: '2026-12-02', mid: 4.2 },
+      ] }) };
+    });
+    assert.equal(calls.length, 2);
+    assert.equal(expanded.get('2026-12-03').rate, 4.2);
+    assert.match(calls[1], /2026-11-17\/2026-12-03/);
+  } finally {
+    if (previous === undefined) delete process.env.ANALIZATOR_DATA_ROOT; else process.env.ANALIZATOR_DATA_ROOT = previous;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

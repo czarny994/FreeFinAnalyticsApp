@@ -1,114 +1,115 @@
 # FreeFinAnalytics
 
-FreeFinAnalytics is a local-first wealth-tracking and portfolio analytics web application built with Node.js, Express, and EJS. It combines two-step XTB `.xlsx` report imports with manual tracking of savings, bonds, term deposits, financial calculators, dividends, and asset allocation — keeping all financial data on your own machine or inside your own Docker volume.
+FreeFinAnalytics is a local-first portfolio and wealth tracker. It imports XTB XLSX reports and tracks manual assets, bonds, dividends, goals, and portfolio performance. Your data stays on your computer in a persistent Docker volume.
 
-## Quick Start (Local Node.js or Docker Container)
+## Start the app
 
-Interactive launcher scripts let you run FreeFinAnalytics locally with Node.js in development or production mode, or inside a Docker container:
+Requirements: a running Docker Compose v2 installation or Podman with `podman compose` on Windows, macOS, or Linux. Podman Compose must be available as the provider used by `podman compose`.
 
-- **Linux / macOS**: `./start.sh` (or directly `./start.sh local`, `./start.sh docker`, `./start.sh stop`)
-- **Windows**: `start.bat` or `.\start.ps1` (or `.\start.bat local`, `.\start.bat docker`, `.\start.bat stop`)
+- Windows: double-click `start.bat`.
+- macOS/Linux: run `./start.sh` (run `chmod +x start.sh` first if needed).
 
-Once started, open `http://localhost:3000`.
+The first start builds the production image and starts the app in the background. The launcher prefers a working Docker Compose installation, then falls back to Podman Compose. Open <http://localhost:3000>. There is one default start mode; no development/production choice.
 
-Run the local production build with `./start.sh production` on Linux/macOS, or `start.bat production` on Windows. This uses Node.js directly with `NODE_ENV=production` and `ANALIZATOR_ENV=production`, binds to `127.0.0.1` by default, installs production dependencies when needed, and stores data in the local `data/` directory. Press Ctrl+C to stop the server.
+Manage the app from the project folder:
 
-### Manual Local Run
+| Command | Windows | macOS / Linux |
+| --- | --- | --- |
+| Start or update | `start.bat` | `./start.sh` |
+| Status | `start.bat status` | `./start.sh status` |
+| Follow logs | `start.bat logs` | `./start.sh logs` |
+| Stop | `start.bat stop` | `./start.sh stop` |
+| Build release archives | `start.bat package` | `./start.sh package` |
+
+`stop` stops and removes the container, but keeps the `freefinanalytics_data` volume. Start again with the default command. Do not run `docker compose down -v` unless you intend to delete the stored data.
+
+## Keep it running after a computer restart
+
+Compose uses `restart: unless-stopped`, so Docker or Podman restarts the app when its service starts again. For automatic recovery after a reboot, enable your container engine to start with the computer:
+
+- Windows/macOS: enable Docker Desktop or Podman Desktop to start when you sign in. The app becomes available after the engine starts.
+- Linux with systemd: enable the Docker service, for example `sudo systemctl enable --now docker`.
+
+This is a restart policy, not a separate operating-system login service. If you explicitly run `start.bat stop` or `./start.sh stop`, the container is removed and will not start after reboot until you start it again. Rootless Podman services may need a user systemd unit with lingering enabled to start before login.
+
+## Data, backup, and restore
+
+Data is stored in the named volume `freefinanalytics_data`, which survives container rebuilds and normal stops. Docker and Podman keep separate volumes, so switching engines does not automatically move existing data. Use the app's **Data backup / Kopia danych** page to download a JSON backup on the old computer/engine and restore it on the new one. Restore replaces the current app data after confirmation; keep the downloaded backup private because it contains financial information. An XTB `.xlsx` report is not a full app backup.
+
+## Using wealth modules
+
+Modules are custom asset entries for things that are not automatically imported from XTB reports, such as savings accounts, term deposits, property, or other assets. Add a module with a name, an optional description, and its full value in PLN on a chosen date. Open it later to add dated valuations and review its value history. Saving another valuation for the same date revises that date instead of adding a duplicate point. Archive a module when you no longer own or track the asset; archiving preserves its past history. Keep XTB accounts and reports in the separate XTB import workflow.
+
+## Features
+
+- Two-step XTB XLSX import with preview and duplicate detection.
+- Manual asset modules and valuations, treasury-bond tracking, dividends, and savings history.
+- Portfolio dashboards, allocation, goals, return and benchmark analytics.
+- Polish and English interface.
+
+## Development and verification
+
+The supported end-user launcher starts the production Docker Compose service. For development, run `npm install` and `npm start`; this is a developer workflow, not a second launcher mode. Node.js 20+ is required for development and the release-package command.
 
 ```sh
-cp .env.example .env
-npm install
-npm start
-```
-
-### Manual Docker Run
-
-Using Docker Compose (recommended — automatically configures the persistent volume and healthcheck):
-
-```sh
-docker compose up -d --build
-```
-
-Or directly with `Dockerfile`:
-
-```sh
-docker build -t freefinanalytics .
-docker run -d -p 3000:3000 -v freefinanalytics_data:/app/data --name freefinanalytics freefinanalytics
-```
-
-### Building the Distribution Package (`.zip` / `.tar.gz`)
-
-```sh
+npm test
+npm run lint
+npm run build
 npm run package
 ```
 
-Creates self-contained release archives in `dist/` containing the application source, `Dockerfile`, `docker-compose.yml`, and cross-platform launcher scripts (`start.sh`, `start.bat`, `start.ps1`).
+## FreeFinAnalytics
 
-## Project Structure
+FreeFinAnalytics to lokalna aplikacja do analizy portfela i śledzenia majątku. Importuje raporty XTB XLSX i pozwala śledzić inne aktywa, obligacje, dywidendy, cele oraz wyniki portfela. Dane pozostają na Twoim komputerze w trwałym wolumenie Dockera.
 
-```text
-server.js                   # Express server, routes, and /healthz endpoint
-lib/
-  store.js                  # Persistent atomic JSON store, demo seed, portfolio queries
-  xtb.js                    # XTB XLSX parser (Open Positions, Cash Operations)
-  calculations.js           # XIRR, IKE/IKZE limits, bond schedule, real value, SVG charts
-  format.js                 # PLN/decimal/date formatting and local SVG icon fallbacks
-views/                      # EJS templates (dashboard, wealth modules, imports, dividends)
-static/                     # CSS themes, client JS interactions, local SVG icons
-scripts/
-  create-package.mjs        # Builds .zip and .tar.gz release packages into dist/
-Dockerfile                  # Production Node 22 Alpine image (non-root user, healthcheck)
-docker-compose.yml          # Compose service with named volume freefinanalytics_data
-start.sh                    # Interactive launcher for Linux and macOS
-start.bat / start.ps1       # Interactive launcher for Windows
-```
+## Uruchomienie aplikacji
 
-## Configuration and Data Persistence
+Wymagania: działający Docker Compose v2 albo Podman z poleceniem `podman compose` w Windows, macOS lub Linuxie. Podman Compose musi być dostępny jako provider dla `podman compose`.
 
-State is persisted atomically to a local JSON file (`*.tmp` write + rename):
+- Windows: kliknij dwukrotnie `start.bat`.
+- macOS/Linux: uruchom `./start.sh` (w razie potrzeby wcześniej `chmod +x start.sh`).
 
-- **Local default**: `./data/portfolio-state.json`
-- **Docker container default**: `/app/data/portfolio-state.json` (mounted to the `freefinanalytics_data` volume)
-- On first startup when no state file exists, a demo dataset is seeded automatically and written to disk.
+Przy pierwszym uruchomieniu aplikacja zbuduje produkcyjny obraz i uruchomi się w tle. Launcher najpierw używa działającego Docker Compose, a w razie jego braku przełącza się na Podman Compose. Otwórz <http://localhost:3000>. Jest jeden domyślny tryb uruchomienia — bez wyboru development/production.
 
-Supported environment variables (configured in `.env` locally or in `docker-compose.yml`):
+Polecenia uruchamiaj w katalogu projektu:
 
-- `PORT` — HTTP server port (default: `3000`)
-- `HOST` — bind address (local default: `127.0.0.1`; Docker sets `0.0.0.0` inside its network namespace)
-- `ANALIZATOR_ENV` — `development` or `production`
-- `ANALIZATOR_DB_PATH` — explicit path to the JSON state file
-- `ANALIZATOR_DATA_ROOT` — base directory for `portfolio-state.json` when `ANALIZATOR_DB_PATH` is unset
+| Polecenie | Windows | macOS / Linux |
+| --- | --- | --- |
+| Uruchom lub zaktualizuj | `start.bat` | `./start.sh` |
+| Status | `start.bat status` | `./start.sh status` |
+| Pokaż logi | `start.bat logs` | `./start.sh logs` |
+| Zatrzymaj | `start.bat stop` | `./start.sh stop` |
+| Zbuduj paczki dystrybucyjne | `start.bat package` | `./start.sh package` |
 
-A lightweight health endpoint is available at `GET /healthz`.
+`stop` zatrzymuje i usuwa kontener, ale zachowuje wolumen `freefinanalytics_data`. Aby ponownie uruchomić aplikację, użyj domyślnego polecenia. Nie uruchamiaj `docker compose down -v`, jeśli nie chcesz usunąć zapisanych danych.
 
-## Core Features and Financial Rules
+## Ciągła praca po restarcie komputera
 
-- **XTB `.xlsx` Import**:
-  - Two-step workflow: in-memory upload and preview (`/imports/xtb/`) followed by explicit commit.
-  - Parses `Open Positions` and `Cash Operations` sheets (25 MB upload limit, SHA-256 duplicate detection).
-  - Auto-detects account type from filename prefix (`PLN_`, `IKE_`, `IKZE_`) or lets you pick the account manually.
-  - Missing cash balance marks account and total wealth valuations as incomplete rather than assuming zero.
-- **Wealth Modules & Valuations**:
-  - Custom PLN modules with point-in-time valuations, same-day revision history, and non-destructive archiving.
-  - Combined net worth sums active manual modules and complete XTB snapshots over real valuation dates.
-- **Editable Bento Dashboard**:
-  - 12-column responsive widget grid with drag/resize editing, versioned persistence (`409` on conflict), reset to defaults, and one-click amount masking.
-- **Calculators, Dividends & Insights**:
-  - **XIRR** return calculation via bisection using actual day counts (`days / 365`).
-  - **IKE / IKZE** annual contribution limits for 2024–2027.
-  - **Bond calculator** supporting fixed or multi-year rates, compounding or annual payouts, exit fees, and capital gains tax.
-  - **Real value** inflation adjustment using user-supplied index values.
-  - **Dividends** summary (gross, withholding tax, net) and quarterly breakdown.
-  - **Insights & Plan** with asset-class overrides, named goals, target allocation tolerances, and savings cash-flow history.
+Compose ma ustawienie `restart: unless-stopped`, więc Docker lub Podman ponownie uruchamia aplikację po swoim starcie. Aby aplikacja wróciła po restarcie komputera, włącz automatyczny start używanego silnika kontenerów:
 
-## Security and Privacy
+- Windows/macOS: włącz automatyczny start Docker Desktop lub Podman Desktop po zalogowaniu. Aplikacja będzie dostępna po uruchomieniu silnika.
+- Linux z systemd: włącz usługę Docker, na przykład `sudo systemctl enable --now docker`.
 
-- Financial state files (`data/`), local `.env` files, and generated packages (`dist/`, `*.zip`, `*.tar.gz`) are excluded via `.gitignore` and `.dockerignore`.
-- Local mode binds only to loopback by default. XTB report contents stay on the machine; foreign account values require sending only the currency code and report/transaction dates to the public NBP API to retrieve historical rates.
-- The Docker image runs as the unprivileged `node` user.
-- All outputs are informational aids only; verify tax filings, statements, and cost basis against official broker documents.
+To polityka restartu kontenera, a nie osobna usługa systemowa logowania. Jeśli jawnie wykonasz `start.bat stop` lub `./start.sh stop`, kontener zostanie usunięty i nie uruchomi się po restarcie, dopóki ponownie go nie wystartujesz. Rootless Podman może wymagać usługi użytkownika systemd z włączonym lingeringiem.
 
-## Verification
+## Dane, kopia i przywracanie
+
+Dane są przechowywane w nazwanym wolumenie `freefinanalytics_data`, który przetrwa przebudowę kontenera i zwykłe zatrzymanie. Docker i Podman mają osobne wolumeny — zmiana silnika nie przenosi automatycznie danych. Użyj strony **Data backup / Kopia danych**, aby pobrać kopię JSON ze starego komputera/silnika i przywrócić ją w nowym. Przywrócenie po potwierdzeniu zastępuje obecne dane; chroń plik kopii, bo zawiera informacje finansowe. Raport XTB `.xlsx` nie jest pełną kopią aplikacji.
+
+## Korzystanie z modułów majątku
+
+Moduły to własne wpisy aktywów, których aplikacja nie importuje automatycznie z raportów XTB — na przykład konta oszczędnościowe, lokaty, nieruchomości lub inne składniki majątku. Dodaj moduł, podając nazwę, opcjonalny opis oraz pełną wartość w PLN na wybrany dzień. Później otwórz moduł, aby dodawać wyceny z datą i przeglądać historię wartości. Ponowny zapis wyceny z tą samą datą koryguje ten dzień zamiast tworzyć duplikat. Zarchiwizuj moduł, gdy nie posiadasz już danego składnika lub przestajesz go śledzić — archiwizacja zachowuje wcześniejszą historię. Rachunki i raporty XTB obsługuj osobno w sekcji importu XTB.
+
+## Funkcje
+
+- Dwuetapowy import raportów XTB XLSX z podglądem i wykrywaniem duplikatów.
+- Moduły aktywów i wyceny, obligacje skarbowe, dywidendy i historia oszczędności.
+- Dashboard, alokacja, cele, analiza stóp zwrotu i benchmarki.
+- Interfejs po polsku i angielsku.
+
+## Development i weryfikacja
+
+Launcher dla użytkownika końcowego uruchamia produkcyjną usługę Docker Compose. Do developmentu użyj `npm install` i `npm start` — to ścieżka dla programistów, nie drugi tryb launchera. Node.js 20+ jest wymagany do developmentu i budowania paczki dystrybucyjnej.
 
 ```sh
 npm test
