@@ -6,7 +6,7 @@ services:
     image: freefinanalytics:latest
     container_name: freefinanalytics
     ports:
-      - "${PORT:-3000}:3000"
+      - "${BIND_HOST:-127.0.0.1}:${PORT:-3000}:3000"
     environment:
       PORT: 3000
       HOST: 0.0.0.0

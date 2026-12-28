@@ -4,18 +4,18 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 usage() {
-  printf 'Usage: ./start.sh [start|stop|logs|status|package]\n'
+  printf 'Usage: ./start.sh [start|stop|logs|status|package|rebuild]\n'
   printf 'Default: start the production app in the background using Docker or Podman Compose.\n'
 }
 
 command_name="${1:-start}"
 case "$command_name" in
-  start|stop|logs|status|package) ;;
+  start|stop|logs|status|package|rebuild) ;;
   -h|--help|help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac
 
-if [[ "$command_name" == package ]]; then
+if [[ "$command_name" == package ]] || [[ "$command_name" == rebuild ]]; then
   command -v npm >/dev/null 2>&1 || { printf 'npm is required to build the release package.\n' >&2; exit 1; }
   npm run package
   exit $?
@@ -40,4 +40,5 @@ case "$command_name" in
   stop) "$ENGINE" compose down ;;
   logs) "$ENGINE" compose logs -f --tail=100 ;;
   status) "$ENGINE" compose ps ;;
+  rebuild) "$ENGINE" compose up -d --build ;;
 esac

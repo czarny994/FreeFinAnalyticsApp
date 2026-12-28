@@ -60,4 +60,23 @@ test('data backup exports, validates and restores state with a safety copy', asy
   const after = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
   assert.equal(after.preferences.language, 'en');
   assert.ok(fs.readdirSync(tmp).some((name) => name.startsWith('state.json.backup-')));
+
+  // Cross-site POST to /settings/language/ must be blocked by CSRF guard
+  const csrf = await fetch(`${base}/settings/language/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'cross-site' },
+    body: 'language=pl',
+    redirect: 'manual',
+  });
+  assert.equal(csrf.status, 403);
+
+  // Protocol-relative referer must not cause open redirect
+  const redir = await fetch(`${base}/settings/language/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Referer': '//evil.example/phish' },
+    body: 'language=pl',
+    redirect: 'manual',
+  });
+  assert.equal(redir.status, 302);
+  assert.equal(redir.headers.get('location'), '/');
 });
