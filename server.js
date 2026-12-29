@@ -152,16 +152,28 @@ app.use((req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     return next();
   }
-  const origin = req.get('Origin');
-  if (req.get('Sec-Fetch-Site') === 'cross-site') {
+  const fetchSite = req.get('Sec-Fetch-Site');
+  if (fetchSite === 'cross-site') {
     return res.status(403).json({ error: 'Odrzucono żądanie z innej witryny.' });
   }
+  // Modern browsers always send Sec-Fetch-Site and scripts cannot forge it.
+  // Accept same-origin requests even when the Origin header was stripped or
+  // obscured to "null" (privacy extensions, sandboxed preview contexts,
+  // programmatic form submits).
+  if (fetchSite === 'same-origin') {
+    return next();
+  }
+  const origin = req.get('Origin');
   if (origin) {
     try {
       if (new URL(origin).host !== req.get('host')) {
+        console.warn(
+          `[csrf] rejected ${req.method} ${req.path}: origin=${origin} host=${req.get('host')}`,
+        );
         return res.status(403).json({ error: 'Odrzucono żądanie z innej witryny.' });
       }
     } catch {
+      console.warn(`[csrf] rejected ${req.method} ${req.path}: unparsable origin=${origin}`);
       return res.status(403).json({ error: 'Nieprawidłowe źródło żądania.' });
     }
   }
@@ -971,6 +983,7 @@ app.post('/imports/xtb/', strictLimiter, upload.single('report'), async (req, re
       req.file.originalname,
       String(req.body.account || ''),
       String(req.body.base_currency || 'PLN'),
+      { etfCacheDir: path.dirname(getStorePath()) },
     );
     const token = crypto.randomBytes(16).toString('hex');
     const draft = { token, analysis, createdAt: Date.now() };
