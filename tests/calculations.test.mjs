@@ -11,6 +11,7 @@ import {
   xirr,
 } from '../lib/calculations.js';
 import { pln, decimal3, floatformat, formatDatePL, instrumentKind } from '../lib/format.js';
+import { classifyTickers, etfVerdict, yahooSymbolCandidates } from '../lib/etf-classifier.js';
 import { unitizedXtbSnapshots, xtbSp500Comparison } from '../lib/benchmark.js';
 import { nbpMidRatesForDates } from '../lib/nbp.js';
 import {
@@ -133,6 +134,121 @@ test('instrumentKind classifies XTB ETF tickers when reports carry no instrument
   assert.equal(instrumentKind('UNKNOWN.DE', 'iShares Core MSCI World UCITS ETF'), 'etf');
   assert.equal(instrumentKind('UNKNOWN.DE', 'Xtrackers MSCI World Information Technology'), 'etf');
   assert.equal(instrumentKind('UNKNOWN.US', 'Microsoft Corporation'), 'instrument');
+  // Case and suffix variations resolve to the same base symbol.
+  assert.equal(instrumentKind('sxr8.de', 'sxr8.de'), 'etf');
+  assert.equal(instrumentKind('SXR8', 'SXR8'), 'etf');
+  // Unknown tickers must NOT be classified as ETF by the static layer.
+  assert.equal(instrumentKind('ZZZZQ.DE', 'ZZZZQ.DE'), 'instrument');
+});
+
+test('yahooSymbolCandidates maps XTB venue suffixes to Yahoo symbols', () => {
+  assert.deepEqual(yahooSymbolCandidates('SXR8.DE'), ['SXR8.DE', 'SXR8']);
+  assert.deepEqual(yahooSymbolCandidates('EQQQ.UK'), ['EQQQ.UK', 'EQQQ.L', 'EQQQ']);
+  assert.deepEqual(yahooSymbolCandidates('CDR.PL'), ['CDR.PL', 'CDR.WA', 'CDR']);
+  assert.deepEqual(yahooSymbolCandidates('MSFT.US'), ['MSFT.US', 'MSFT']);
+  assert.deepEqual(yahooSymbolCandidates(''), []);
+});
+
+test('classifyTickers resolves unknown ETFs via Yahoo, caches verdicts, and tolerates failures', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffa-etf-'));
+  const cacheDir = dir;
+  const calls = [];
+  const searchResponse = (symbol, quoteType) => ({
+    ok: true,
+    json: async () => ({ quotes: [{ symbol, quoteType }] }),
+  });
+  const fetchMock = async (url) => {
+    calls.push(String(url));
+    const match = String(url).match(/[?&]q=([^&]+)/);
+    const query = decodeURIComponent(match ? match[1] : '');
+    if (query === 'IWDA.UK' || query === 'IWDA.L') {
+      return searchResponse('IWDA.L', 'ETF');
+    }
+    if (query === 'CDR.WA') {
+      return searchResponse('CDR.WA', 'EQUITY');
+    }
+    if (query === 'KRU.WA') {
+      throw new Error('network down');
+    }
+    return { ok: true, json: async () => ({ quotes: [] }) };
+  };
+  try {
+    const first = await classifyTickers(['SXR8.DE', 'IWDA.UK', 'CDR.PL', 'KRU.PL', 'ZZZZQ.DE'], {
+      fetchFn: fetchMock,
+      cacheDir,
+    });
+    // Registry ticker: resolved without any network call.
+    assert.equal(first.verdicts['SXR8.DE'], 'etf');
+    // Unknown ETF resolved via the remapped Yahoo suffix (.UK -> .L).
+    assert.equal(first.verdicts['IWDA.UK'], 'etf');
+    // Polish stock resolved via the .PL -> .WA remap.
+    assert.equal(first.verdicts['CDR.PL'], 'instrument');
+    // Network failure and no-match end up unresolved (heuristic fallback).
+    assert.ok(first.unresolved.includes('KRU.PL'));
+    assert.ok(first.unresolved.includes('ZZZZQ.DE'));
+    assert.ok(!first.verdicts['ZZZZQ.DE']);
+    // Cached verdicts are persisted for offline reuse.
+    const cacheFile = path.join(cacheDir, 'etf-classification-cache.json');
+    const persisted = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    assert.equal(persisted['IWDA.UK'], 'etf');
+    assert.equal(persisted['CDR.PL'], 'instrument');
+    // Second run: cached tickers must not trigger new lookups.
+    const callsBefore = calls.length;
+    const second = await classifyTickers(['IWDA.UK', 'CDR.PL'], {
+      fetchFn: fetchMock,
+      cacheDir,
+    });
+    assert.equal(second.verdicts['IWDA.UK'], 'etf');
+    assert.equal(second.verdicts['CDR.PL'], 'instrument');
+    assert.equal(calls.length, callsBefore);
+    // etfVerdict prefers explicit verdicts and falls back to heuristics.
+    assert.equal(etfVerdict('IWDA.UK', first.verdicts), 'etf');
+    assert.equal(etfVerdict('ZZZZQ.DE', first.verdicts), 'instrument');
+    assert.equal(etfVerdict('SXR8.DE', {}, 'SXR8.DE'), 'etf');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('instrumentComposition prefers the asset_class verdict persisted at import time', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffa-store-'));
+  process.env.ANALIZATOR_DB_PATH = path.join(dir, 'portfolio-state.json');
+  process.env.ANALIZATOR_ENV = 'production';
+  const { instrumentComposition } = await import('../lib/store.js');
+  try {
+    const summary = [
+      {
+        positions: [
+          {
+            ticker: 'MYSTERY.DE',
+            instrument: 'MYSTERY.DE',
+            market_value_pln: 1000,
+            asset_class: 'etf',
+          },
+          {
+            ticker: 'NAMEMARKER.DE',
+            instrument: 'iShares Core MSCI World UCITS ETF',
+            market_value_pln: 2000,
+            asset_class: 'instrument',
+          },
+          {
+            ticker: 'SXR8.DE',
+            instrument: 'SXR8.DE',
+            market_value_pln: 4000,
+          },
+        ],
+      },
+    ];
+    const composition = instrumentComposition(summary);
+    assert.equal(composition.groups[0].name, 'ETF');
+    assert.equal(composition.groups[0].value, 5000); // stored etf + registry etf
+    assert.equal(composition.groups[1].value, 2000); // stored verdict beats name marker
+    assert.deepEqual(composition.groups[0].items, ['MYSTERY.DE', 'SXR8.DE']);
+  } finally {
+    delete process.env.ANALIZATOR_DB_PATH;
+    delete process.env.ANALIZATOR_ENV;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('unitized XTB NAV neutralizes an external deposit between snapshots', () => {
