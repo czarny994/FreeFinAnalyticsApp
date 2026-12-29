@@ -104,43 +104,62 @@
         <div><span class="wealth-kicker">PODZIAŁ</span><div class="card-title">Struktura majątku</div></div>
         <% if (wealth.complete) { %><span class="badge-mono"><%= fmt.pln(wealth.total) %> PLN</span><% } %>
       </div>
-      <% if (structure_chart) { %>
+      <% if (structure_chart) {
+        const scCount = wealth.components.length;
+        const scLabel =
+          scCount === 1
+            ? 'składnik'
+            : scCount % 10 >= 2 && scCount % 10 <= 4 && !(scCount % 100 >= 12 && scCount % 100 <= 14)
+              ? 'składniki'
+              : 'składników';
+      %>
       <div class="donut-layout" data-structure-donut>
         <div class="structure-donut">
+          <div class="donut-total-pill" data-total-pill><%= fmt.pln(wealth.total) %> PLN</div>
           <svg viewBox="195 <%= structure_chart.view_top %> 250 250" role="group" aria-label="Struktura majątku według wartości">
-            <circle class="structure-ring-shadow" cx="320" cy="<%= structure_chart.center %>" r="91" pointer-events="none"/>
-            <% for (const s of structure_chart.segments) { %>
+            <circle class="structure-ring-shadow" cx="320" cy="<%= structure_chart.center %>" r="82" pointer-events="none"/>
+            <% for (const s of structure_chart.segments) {
+              const segShare = Number(s.share);
+              const segGap = Math.min(0.5, segShare * 0.25);
+              const segDash = Math.max(segShare - segGap, segShare * 0.6);
+              const segOffset = Number(s.offset) - segGap / 2;
+            %>
             <g class="structure-slice wealth-color-<%= s.component.color_index %>" tabindex="0" role="button"
                data-name="<%= s.component.name %>" data-value="<%= fmt.pln(s.component.value) %> PLN"
                data-share="<%= fmt.floatformat(s.component.share, 1) %>%"
-               aria-label="<%= s.component.name %> <%= fmt.floatformat(s.component.share, 1) %>%, <%= fmt.pln(s.component.value) %> PLN">
-              <circle class="structure-ring" cx="320" cy="<%= structure_chart.center %>" r="91"
-                pathLength="100" stroke-dasharray="<%= s.share %> 100" stroke-dashoffset="<%= s.offset %>"
+               aria-label="<%= s.component.name %> <%= fmt.floatformat(s.component.share, 1) %>, <%= fmt.pln(s.component.value) %> PLN">
+              <circle class="structure-ring" cx="320" cy="<%= structure_chart.center %>" r="82"
+                pathLength="100" stroke-dasharray="<%= segDash.toFixed(6) %> 100" stroke-dashoffset="<%= segOffset.toFixed(6) %>"
                 transform="rotate(-90 320 <%= structure_chart.center %>)"/>
             </g>
             <% } %>
             <g class="structure-center" pointer-events="none" text-anchor="middle">
-              <text x="320" y="<%= structure_chart.center - 9 %>" data-center-name>Majątek</text>
-              <text x="320" y="<%= structure_chart.center + 15 %>" data-center-value><%= fmt.pln(wealth.total) %></text>
+              <text x="320" y="<%= structure_chart.center - 2 %>" data-center-name>Majątek</text>
+              <text x="320" y="<%= structure_chart.center + 18 %>" data-center-value><%= scCount %> <%= scLabel %></text>
             </g>
           </svg>
           <p class="structure-hint" data-structure-hint aria-live="polite">Najedź na wycinek</p>
         </div>
         <div class="chart-legend-tech">
           <% for (const c of wealth.components) { %>
-          <div class="legend-row wealth-color-<%= c.color_index %>">
-            <span><i class="legend-mark"></i><%= c.name %></span>
-            <strong><%= c.share !== null ? fmt.floatformat(c.share, 1) + '%' : '—' %></strong>
+          <div class="legend-row wealth-color-<%= c.color_index %>" tabindex="0" role="button"
+               data-ticker="<%= c.name %>"
+               aria-label="<%= c.name %>: <%= c.value !== null ? fmt.pln(c.value) + ' PLN' : '—' %>, udział <%= c.share !== null ? fmt.floatformat(c.share, 1) + '%' : '—' %>">
+            <span class="legend-main"><i class="legend-mark"></i><strong class="legend-ticker"><%= c.name %></strong></span>
+            <strong class="legend-share"><%= c.share !== null ? fmt.floatformat(c.share, 1) + '%' : '—' %></strong>
+            <span class="legend-name"><%= c.kind === 'xtb' ? 'Rachunek XTB' : c.kind === 'module' ? 'Moduł' : c.kind === 'bonds' ? 'Obligacje' : 'Składnik majątku' %></span>
+            <span class="legend-value"><%= c.value !== null ? fmt.pln(c.value) + ' PLN' : '—' %></span>
           </div>
           <% } %>
         </div>
+        <div class="structure-tooltip" data-structure-tooltip hidden></div>
       </div>
       <% } else { %>
       <div class="wealth-cards">
         <% for (const c of wealth.components) { %>
         <article class="wealth-component wealth-color-<%= c.color_index %>">
           <div class="wealth-component-head">
-            <span class="wealth-component-icon" aria-hidden="true"><%= c.kind === 'xtb' ? '↗' : '▤' %></span>
+            <span class="wealth-component-icon" aria-hidden="true"><%= ['▤','◇','○','□','☆','⬡'][c.color_index || 0] %></span>
             <% if (c.share !== null) { %><span class="wealth-share"><%= fmt.floatformat(c.share, 1) %>%</span><% } %>
           </div>
           <h3><% if (c.module) { %><a href="/wealth/<%= c.module.id %>/"><%= c.name %></a><% } else { %><%= c.name %><% } %></h3>
@@ -157,7 +176,7 @@
     <section class="wealth-structure concentration-panel">
       <div class="card-head">
         <div><span class="wealth-kicker">PORTFEL XTB</span><div class="card-title">Koncentracja XTB</div></div>
-        <span class="badge-mono">100%</span>
+        <% if (concentration_chart) { %><span class="badge-mono"><%= fmt.pln(concentration_chart.segments.reduce((sum, s) => sum + s.component.value, 0)) %> PLN</span><% } else { %><span class="badge-mono">—</span><% } %>
       </div>
       <%- include('../partials/concentration_chart', { concentration_chart }) %>
     </section></div>
@@ -170,10 +189,14 @@
       <div class="donut-layout">
         <div class="allocation-donut">
           <svg viewBox="0 0 120 120" aria-label="Udział instrumentów w wartości pozycji XTB" role="group">
-            <circle cx="60" cy="60" r="44" fill="none" stroke="var(--surface-subtle)" stroke-width="15"/>
+            <circle cx="60" cy="60" r="40" fill="none" stroke="var(--surface-subtle)" stroke-width="24"/>
             <% composition.groups.forEach((g, idx) => { %>
-            <% if (g.value > 0) { %>
-            <circle class="allocation-segment allocation-<%= idx %>" cx="60" cy="60" r="44" fill="none" stroke-width="15" pathLength="100" stroke-dasharray="<%= g.dash %>" stroke-dashoffset="<%= g.offset %>" transform="rotate(-90 60 60)" tabindex="0" role="button" aria-label="<%= g.name %> <%= fmt.floatformat(g.share, 1) %>%" data-index="<%= idx %>"/>
+            <% if (g.value > 0) {
+              const alGap = Math.min(0.5, g.share * 0.25);
+              const alDash = Math.max(g.share - alGap, g.share * 0.6);
+              const alOffset = Number(g.offset) - alGap / 2;
+            %>
+            <circle class="allocation-segment allocation-<%= idx %>" cx="60" cy="60" r="40" fill="none" stroke-width="24" pathLength="100" stroke-dasharray="<%= alDash.toFixed(6) %> <%= (100 - alDash).toFixed(6) %>" stroke-dashoffset="<%= alOffset.toFixed(6) %>" transform="rotate(-90 60 60)" tabindex="0" role="button" aria-label="<%= g.name %> <%= fmt.floatformat(g.share, 1) %>%<%= g.value > 0 ? ', ' + fmt.pln(g.value) + ' PLN' : '' %>" data-index="<%= idx %>"/>
             <% } %>
             <% }) %>
           </svg>

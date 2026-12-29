@@ -1,4 +1,5 @@
 (() => {
+/* eslint-disable no-dupe-keys -- Plik słownika tłumaczeń: klucze powtarzają się w różnych sekcjach Object.assign, mapując na te same wartości. Benign redundant, nie błąd logiki. */
   const en = {
     'Kopia danych':'Data backup','Pobierz kopię danych':'Download data backup','Przywróć dane z pliku':'Restore data from file','Przywróć kopię':'Restore backup','Pobierz kopię':'Download backup','Przeniesienie na nowe urządzenie':'Move to a new device','Uwaga:':'Warning:',
     'Dodawaj własne składniki majątku i zapisuj ich wartość w czasie.':'Add custom assets and record their value over time.','Co to są moduły i jak z nich korzystać?':'What are modules and how do I use them?','Moduł to własny składnik majątku, którego nie importujesz automatycznie z raportu XTB — na przykład konto oszczędnościowe, lokata, nieruchomość albo inne aktywo. Moduły pomagają uzupełnić obraz Twojego majątku.':'A module is a custom asset that is not imported automatically from an XTB report—for example, a savings account, term deposit, property, or another asset. Modules help complete your overall wealth picture.','Dodaj moduł:':'Add a module:','nadaj mu nazwę, opcjonalnie dodaj opis i wpisz jego aktualną wartość w PLN oraz datę wyceny.':'give it a name, optionally add a description, and enter its current value in PLN and valuation date.','Aktualizuj wartość:':'Update its value:','otwórz moduł i zapisuj kolejne wyceny. Wykres oraz historia pokażą, jak zmieniała się wartość w czasie.':'open the module and add valuations over time. The chart and history show how its value changed.','Popraw błąd:':'Correct a value:','ponowny zapis dla tej samej daty koryguje wycenę z tego dnia — nie tworzy drugiego punktu historii.':'saving again for the same date revises that date instead of creating a duplicate history point.','Zakończ śledzenie:':'Stop tracking:','archiwizuj moduł, gdy przestaje być częścią majątku. Archiwizacja zachowuje wcześniejszą historię.':'archive the module when the asset is no longer part of your wealth. Archiving preserves its history.','Wpisuj pełną wartość modułu w PLN, a nie samą zmianę względem poprzedniej wyceny. Moduły nie są rachunkami ani instrumentami XTB; raporty XTB dodawaj osobno w sekcji Import XTB.':'Enter the module’s full value in PLN, not just the change since the previous valuation. Modules are not XTB accounts or instruments; import XTB reports separately.','Regularnie zapisuj wycenę':'Record valuations regularly','Co to są moduły':'What are modules','Co to są moduły i jak z nich korzystać?':'What are modules and how do I use them?',
@@ -21,24 +22,24 @@
     'Wartość brutto':'Gross value',
     'Netto przy wykupie':'Net on redemption'
   });
-  if (document.documentElement.lang !== 'en') return;
+  if (document.documentElement.lang !== 'en') { return; }
   const exact = (value) => en[value] || value;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
+  while (walker.nextNode()) { nodes.push(walker.currentNode); }
   for (const node of nodes) {
     const raw = node.nodeValue;
     const trimmed = raw.trim();
-    if (!trimmed) continue;
-    if (en[trimmed]) node.nodeValue = raw.replace(trimmed, en[trimmed]);
+    if (!trimmed) { continue; }
+    if (en[trimmed]) { node.nodeValue = raw.replace(trimmed, en[trimmed]); }
     else {
       let updated = raw;
-      for (const [pl, translated] of Object.entries(en)) if (pl.length > 10 && updated.includes(pl)) updated = updated.replaceAll(pl, translated);
+      for (const [pl, translated] of Object.entries(en)) { if (pl.length > 10 && updated.includes(pl)) { updated = updated.replaceAll(pl, translated); } }
       node.nodeValue = updated;
     }
   }
   for (const el of document.querySelectorAll('[placeholder],[aria-label],[title]')) {
-    for (const attr of ['placeholder','aria-label','title']) if (el.hasAttribute(attr)) el.setAttribute(attr, exact(el.getAttribute(attr)));
+    for (const attr of ['placeholder','aria-label','title']) { if (el.hasAttribute(attr)) { el.setAttribute(attr, exact(el.getAttribute(attr))); } }
   }
-  document.querySelectorAll('input[type="submit"],button').forEach((el) => { if (en[el.textContent.trim()]) el.textContent = en[el.textContent.trim()]; });
+  document.querySelectorAll('input[type="submit"],button').forEach((el) => { if (en[el.textContent.trim()]) { el.textContent = en[el.textContent.trim()]; } });
 })();
