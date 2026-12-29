@@ -31,7 +31,7 @@
 <div class="module-square-grid">
   <% for (const item of modules) { %>
   <a class="module-square" href="<%= item.url %>">
-    <div class="wealth-component-head"><span class="wealth-component-icon" aria-hidden="true">▤</span><% if (item.archived) { %><span class="wealth-share">Archiwum</span><% } %></div>
+    <div class="wealth-component-head"><span class="wealth-component-icon" aria-hidden="true"><%= ['▤','◇','○','□','☆','⬡'][item.color_index || 0] %></span><% if (item.archived) { %><span class="wealth-share">Archiwum</span><% } %></div>
     <div>
       <h3><%= item.name %></h3>
       <div class="wealth-component-value"><% if (item.latest) { %><%= fmt.pln(item.latest.amount_pln) %> <small>PLN</small><% } else { %>Brak wyceny<% } %></div>

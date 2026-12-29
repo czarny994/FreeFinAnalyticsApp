@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import * as fmt from './lib/format.js';
 import {
   bondScenario,
@@ -41,11 +43,28 @@ import {
 } from './lib/store.js';
 import { analyzeXtbBuffer } from './lib/xtb.js';
 import { normalizeLanguage, updateLanguagePreference } from './lib/language.js';
-import { BOND_TYPES, validateBondLot, valueBondLot, bondEvents, maturityDate as maturityDateForRoll } from './lib/bonds.js';
-import { refreshBondCatalog, refreshMacroRates, fetchBondSeriesParams, getCatalogCache, getMacroCache } from './lib/bond-data.js';
+import {
+  BOND_TYPES,
+  validateBondLot,
+  valueBondLot,
+  bondEvents,
+  maturityDate as maturityDateForRoll,
+} from './lib/bonds.js';
+import {
+  refreshBondCatalog,
+  refreshMacroRates,
+  fetchBondSeriesParams,
+  getCatalogCache,
+  getMacroCache,
+} from './lib/bond-data.js';
 import { isValidISODate } from './lib/nbp.js';
 import { BENCHMARKS, xtbSp500Comparison } from './lib/benchmark.js';
-import { cleanupImportDrafts, deleteImportDraft, loadImportDraft, saveImportDraft } from './lib/import-drafts.js';
+import {
+  cleanupImportDrafts,
+  deleteImportDraft,
+  loadImportDraft,
+  saveImportDraft,
+} from './lib/import-drafts.js';
 import { instrumentIconPath, warmInstrumentIconCache } from './lib/instrument-icons.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,10 +75,53 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
 cleanupImportDrafts(getStorePath());
 
+// Security headers (helmet) — bezpieczne domyślne nagłówki HTTP
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+      reportOnly: process.env.ANALIZATOR_CSP_REPORT_ONLY === 'true',
+    },
+    crossOriginEmbedderPolicy: false, // używamy tylko swoich zasobów
+  }),
+);
+
+// Rate limiting — operacje modyfikujące dane
+const strictLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minut
+  max: 20, // maksymalnie 20 żądań na okno czasowe
+  message: { error: 'Zbyt wiele żądań. Spróbuj ponownie za 15 minut.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const moderateLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minut
+  max: 100,
+  message: { error: 'Zbyt wiele żądań. Spróbuj ponownie za 5 minut.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 function findImportDraft(token) {
   let draft = store.drafts.get(token);
-  if (!draft) draft = loadImportDraft(getStorePath(), token);
-  if (draft) store.drafts.set(token, draft);
+  if (!draft) {
+    draft = loadImportDraft(getStorePath(), token);
+  }
+  if (draft) {
+    store.drafts.set(token, draft);
+  }
   return draft;
 }
 
@@ -69,8 +131,13 @@ app.set('views', path.join(__dirname, 'views'));
 app.use('/static', express.static(path.join(__dirname, 'static')));
 app.get('/instrument-icons/:filename', (req, res) => {
   const iconPath = instrumentIconPath(req.params.filename, path.dirname(getStorePath()));
-  if (!iconPath) return res.sendStatus(404);
-  res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+  if (!iconPath) {
+    return res.sendStatus(404);
+  }
+  res.set({
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
   return res.sendFile(iconPath);
 });
 app.use(express.urlencoded({ extended: true }));
@@ -82,7 +149,9 @@ app.use((req, res, next) => {
 });
 
 app.use((req, res, next) => {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return next();
+  }
   const origin = req.get('Origin');
   if (req.get('Sec-Fetch-Site') === 'cross-site') {
     return res.status(403).json({ error: 'Odrzucono żądanie z innej witryny.' });
@@ -99,7 +168,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.post('/settings/language/', (req, res) => {
+app.post('/settings/language/', moderateLimiter, (req, res) => {
   updateLanguagePreference(store, req.body.language, persistStore);
   const back = String(req.get('referer') || '/');
   let safeTarget = '/';
@@ -140,7 +209,11 @@ app.get('/healthz', (req, res) => {
 });
 
 app.get('/settings/data/', (req, res) => {
-  res.render('settings/data', { activeNav: 'data', error: req.query.error || null, success: req.query.success || null });
+  res.render('settings/data', {
+    activeNav: 'data',
+    error: req.query.error || null,
+    success: req.query.success || null,
+  });
 });
 
 app.get('/settings/data/export/', (req, res) => {
@@ -150,7 +223,7 @@ app.get('/settings/data/export/', (req, res) => {
   res.send(JSON.stringify(exportStoreState(), null, 2));
 });
 
-app.post('/settings/data/import/', upload.single('backup'), (req, res) => {
+app.post('/settings/data/import/', strictLimiter, upload.single('backup'), (req, res) => {
   if (req.body.confirm !== 'yes' || !req.file || req.file.size > 25 * 1024 * 1024) {
     return res.status(400).send('Wybierz poprawny plik kopii i potwierdź zastąpienie danych.');
   }
@@ -158,7 +231,9 @@ app.post('/settings/data/import/', upload.single('backup'), (req, res) => {
     restoreStoreState(JSON.parse(req.file.buffer.toString('utf8')));
     return res.redirect(303, '/settings/data/?success=imported');
   } catch {
-    return res.status(400).send('Nie udało się przywrócić kopii. Sprawdź, czy plik pochodzi z FreeFinAnalytics.');
+    return res
+      .status(400)
+      .send('Nie udało się przywrócić kopii. Sprawdź, czy plik pochodzi z FreeFinAnalytics.');
   }
 });
 
@@ -174,7 +249,9 @@ app.get('/', async (req, res) => {
 
   const yearSet = new Set([currentYear, dividendYear]);
   for (const tx of store.transactions) {
-    if (tx.type === 'DIVIDEND') yearSet.add(Number(tx.transaction_date.slice(0, 4)));
+    if (tx.type === 'DIVIDEND') {
+      yearSet.add(Number(tx.transaction_date.slice(0, 4)));
+    }
   }
   const dividendYears = [...yearSet].sort((a, b) => b - a);
   const dividendQuarters = getQuarterlyDividends(dividendYear);
@@ -186,8 +263,7 @@ app.get('/', async (req, res) => {
   const goal = store.goal;
   const goalProgress =
     goal && goal.amount_pln > 0 && wealth.complete ? (wealth.total / goal.amount_pln) * 100 : null;
-  const goalBar =
-    goalProgress !== null ? Math.min(Math.max(goalProgress, 0), 100).toFixed(4) : '0';
+  const goalBar = goalProgress !== null ? Math.min(Math.max(goalProgress, 0), 100).toFixed(4) : '0';
 
   let wealthDelta = null;
   if (
@@ -220,25 +296,36 @@ app.get('/', async (req, res) => {
       const share = Number(seg.share);
       const ticker = seg.component.ticker;
       const angle = ((Math.abs(Number(seg.offset)) + share / 2) * 2 * Math.PI) / 100 - Math.PI / 2;
-      seg.label =
-        share >= Math.max(8, ticker.length * 1.5) && ticker.length <= 8 ? ticker : '';
+      seg.label = share >= Math.max(8, ticker.length * 1.5) && ticker.length <= 8 ? ticker : '';
       seg.label_x = (320 + 91 * Math.cos(angle)).toFixed(2);
       seg.label_y = (concentrationChart.center + 91 * Math.sin(angle)).toFixed(2);
     }
   }
 
   const accSummary = getAccountsSummary();
-  const localIcons = warmInstrumentIconCache(accSummary.accounts.flatMap((account) => account.positions), path.dirname(getStorePath()));
+  const localIcons = warmInstrumentIconCache(
+    accSummary.accounts.flatMap((account) => account.positions),
+    path.dirname(getStorePath()),
+  );
   for (const account of accSummary.accounts) {
     for (const position of account.positions) {
-      if (localIcons[position.ticker]) position.icon_url = localIcons[position.ticker];
+      if (localIcons[position.ticker]) {
+        position.icon_url = localIcons[position.ticker];
+      }
     }
   }
   const composition = instrumentComposition(accSummary.accounts);
   const returnRows = getAccountReturns();
   const portfolioMetrics = getPortfolioMetrics();
   const benchmarkId = String(req.query.benchmark || 'sp500tr');
-  const benchmarkComparison = await xtbSp500Comparison(store.accounts, store.importBatches, store.transactions, fetch, Date.now(), benchmarkId);
+  const benchmarkComparison = await xtbSp500Comparison(
+    store.accounts,
+    store.importBatches,
+    store.transactions,
+    fetch,
+    Date.now(),
+    benchmarkId,
+  );
 
   const dashboardConfig = {
     layout: store.dashboardLayout.layout,
@@ -271,14 +358,12 @@ app.get('/', async (req, res) => {
 });
 
 // Save dashboard layout
-app.post('/wealth/dashboard/layout/', (req, res) => {
+app.post('/wealth/dashboard/layout/', moderateLimiter, (req, res) => {
   try {
     const layout = validateLayout(req.body.layout);
     const version = Number(req.body.version);
     if (version !== store.dashboardLayout.version) {
-      return res
-        .status(409)
-        .json({ error: 'Układ zmieniono w innej karcie. Odśwież stronę.' });
+      return res.status(409).json({ error: 'Układ zmieniono w innej karcie. Odśwież stronę.' });
     }
     store.dashboardLayout.layout = layout;
     store.dashboardLayout.version += 1;
@@ -290,7 +375,7 @@ app.post('/wealth/dashboard/layout/', (req, res) => {
 });
 
 // Set wealth goal
-app.post('/wealth/goal/', (req, res) => {
+app.post('/wealth/goal/', moderateLimiter, (req, res) => {
   const raw = String(req.body.amount_pln || '').replace(',', '.');
   const amount = Number(raw);
   if (
@@ -301,8 +386,8 @@ app.post('/wealth/goal/', (req, res) => {
     return res.redirect(
       '/?msg=' +
         encodeURIComponent(
-          'Podaj dodatnią kwotę celu w PLN, z maksymalnie dwoma miejscami po przecinku.'
-        )
+          'Podaj dodatnią kwotę celu w PLN, z maksymalnie dwoma miejscami po przecinku.',
+        ),
     );
   }
   store.goal = { amount_pln: Math.round(amount * 100) / 100 };
@@ -320,8 +405,7 @@ app.get('/wealth/', (req, res) => {
     .map((mod) => {
       const hist = moduleHistory(mod);
       const latest = hist.length ? hist[hist.length - 1] : null;
-      const change =
-        hist.length >= 2 ? latest.amount_pln - hist[hist.length - 2].amount_pln : null;
+      const change = hist.length >= 2 ? latest.amount_pln - hist[hist.length - 2].amount_pln : null;
       const values = hist.slice(-30).map((v) => v.amount_pln);
       let spark = '';
       if (values.length) {
@@ -342,6 +426,7 @@ app.get('/wealth/', (req, res) => {
         change,
         spark,
         count: hist.length,
+        color_index: mod.color_index !== undefined ? mod.color_index : 0,
       };
     });
 
@@ -374,51 +459,107 @@ app.get('/wealth/', (req, res) => {
 
 app.get('/bonds/', async (req, res) => {
   let catalog = {};
-  try { catalog = await refreshBondCatalog(); } catch { catalog = getCatalogCache()?.series || {}; }
+  try {
+    catalog = await refreshBondCatalog();
+  } catch {
+    catalog = getCatalogCache()?.series || {};
+  }
   const oldMacro = JSON.stringify(store.macroRates || []);
   let macroRates = [];
-  try { macroRates = await refreshMacroRates(); } catch { macroRates = getMacroCache()?.rates || []; }
+  try {
+    macroRates = await refreshMacroRates();
+  } catch {
+    macroRates = getMacroCache()?.rates || [];
+  }
   const beforeCatalogCount = Object.keys(store.bondSeriesParams).length;
   store.bondSeriesParams = { ...store.bondSeriesParams, ...catalog };
   for (const lot of store.bondLots) {
     if (!store.bondSeriesParams[lot.series_code]) {
-      try { store.bondSeriesParams[lot.series_code] = await fetchBondSeriesParams(lot.series_code); } catch { /* render with a visible missing-data state */ }
+      try {
+        store.bondSeriesParams[lot.series_code] = await fetchBondSeriesParams(lot.series_code);
+      } catch {
+        /* render with a visible missing-data state */
+      }
     }
   }
   store.macroRates = macroRates;
   const today = todayISO();
-  let stateChanged = Object.keys(store.bondSeriesParams).length !== beforeCatalogCount || JSON.stringify(macroRates) !== oldMacro;
+  let stateChanged =
+    Object.keys(store.bondSeriesParams).length !== beforeCatalogCount ||
+    JSON.stringify(macroRates) !== oldMacro;
   for (const lot of store.bondLots) {
     const maturity = maturityDateForRoll(lot, store.bondSeriesParams[lot.series_code]);
     if (lot.status !== 'REDEEMED' && maturity && today >= maturity) {
-      lot.status = 'REDEEMED'; lot.redemption_date = maturity; stateChanged = true;
+      lot.status = 'REDEEMED';
+      lot.redemption_date = maturity;
+      stateChanged = true;
     }
   }
-  if (stateChanged) persistStore();
+  if (stateChanged) {
+    persistStore();
+  }
   const lots = store.bondLots.map((lot) => {
     const params = store.bondSeriesParams[lot.series_code];
     const valuation = valueBondLot(lot, params, today, store.macroRates);
     const maturity = valuation.maturity_date;
-    return { ...lot, valuation, maturity_date: maturity, matured: Boolean(maturity && today >= maturity), alert: Boolean(maturity && maturity >= today && (new Date(`${maturity}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000 <= 14) };
+    return {
+      ...lot,
+      valuation,
+      maturity_date: maturity,
+      matured: Boolean(maturity && today >= maturity),
+      alert: Boolean(
+        maturity &&
+        maturity >= today &&
+        (new Date(`${maturity}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000 <= 14,
+      ),
+    };
   });
   const completeLots = lots.filter((lot) => lot.valuation.complete && !lot.matured);
   const currentGross = completeLots.reduce((sum, lot) => sum + lot.valuation.gross_value, 0);
   const currentNet = completeLots.reduce((sum, lot) => sum + lot.valuation.net_redemption_value, 0);
   const invested = completeLots.reduce((sum, lot) => sum + lot.unit_price * lot.quantity, 0);
   const accruedNet = currentNet - invested;
-  const events = lots.filter((lot) => lot.valuation.complete && !lot.matured && lot.maturity_date).map((lot) => ({
-    date: lot.maturity_date, type: 'maturity', lot_id: lot.id, series_code: lot.series_code,
-    bond_type: lot.bond_type, quantity: lot.quantity,
-  })).sort((a, b) => a.date.localeCompare(b.date));
+  const events = lots
+    .filter((lot) => lot.valuation.complete && !lot.matured && lot.maturity_date)
+    .map((lot) => ({
+      date: lot.maturity_date,
+      type: 'maturity',
+      lot_id: lot.id,
+      series_code: lot.series_code,
+      bond_type: lot.bond_type,
+      quantity: lot.quantity,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
   const active = completeLots;
-  const valueBy = (predicate) => active.filter(predicate).reduce((sum, lot) => sum + lot.valuation.net_redemption_value, 0);
+  const valueBy = (predicate) =>
+    active.filter(predicate).reduce((sum, lot) => sum + lot.valuation.net_redemption_value, 0);
   const total = currentNet || 0;
-  const byType = { fixed: valueBy((lot) => ['OTS', 'TOS'].includes(lot.bond_type)), nbp: valueBy((lot) => ['ROR', 'DOR'].includes(lot.bond_type)), inflation: valueBy((lot) => ['COI', 'EDO', 'ROS', 'ROD'].includes(lot.bond_type)) };
-  const byWrapper = { standard: valueBy((lot) => lot.tax_wrapper === 'STANDARD'), taxAdvantaged: valueBy((lot) => lot.tax_wrapper !== 'STANDARD') };
-  res.render('bonds/index', { lots, catalog: Object.values(store.bondSeriesParams), events, currentGross, currentNet, accruedNet, byType, byWrapper, total, today, error: null, values: {} });
+  const byType = {
+    fixed: valueBy((lot) => ['OTS', 'TOS'].includes(lot.bond_type)),
+    nbp: valueBy((lot) => ['ROR', 'DOR'].includes(lot.bond_type)),
+    inflation: valueBy((lot) => ['COI', 'EDO', 'ROS', 'ROD'].includes(lot.bond_type)),
+  };
+  const byWrapper = {
+    standard: valueBy((lot) => lot.tax_wrapper === 'STANDARD'),
+    taxAdvantaged: valueBy((lot) => lot.tax_wrapper !== 'STANDARD'),
+  };
+  res.render('bonds/index', {
+    lots,
+    catalog: Object.values(store.bondSeriesParams),
+    events,
+    currentGross,
+    currentNet,
+    accruedNet,
+    byType,
+    byWrapper,
+    total,
+    today,
+    error: null,
+    values: {},
+  });
 });
 
-app.post('/bonds/', upload.none(), async (req, res) => {
+app.post('/bonds/', moderateLimiter, upload.none(), async (req, res) => {
   try {
     const lotParams = await fetchBondSeriesParams(req.body.series_code);
     store.bondSeriesParams = { ...store.bondSeriesParams, [lotParams.series_code]: lotParams };
@@ -433,21 +574,64 @@ app.post('/bonds/', upload.none(), async (req, res) => {
     return res.redirect('/bonds/');
   } catch (error) {
     const catalog = { ...(getCatalogCache()?.series || {}), ...store.bondSeriesParams };
-    return res.status(400).render('bonds/index', { lots: [], catalog: Object.values(catalog), events: [], currentGross: 0, currentNet: 0, accruedNet: 0, byType: {}, byWrapper: {}, total: 0, today: todayISO(), error: error.message, values: req.body });
+    return res.status(400).render('bonds/index', {
+      lots: [],
+      catalog: Object.values(catalog),
+      events: [],
+      currentGross: 0,
+      currentNet: 0,
+      accruedNet: 0,
+      byType: {},
+      byWrapper: {},
+      total: 0,
+      today: todayISO(),
+      error: error.message,
+      values: req.body,
+    });
   }
 });
 
-app.post('/bonds/:id/roll/', async (req, res) => {
+app.post('/bonds/:id/roll/', moderateLimiter, async (req, res) => {
   const source = store.bondLots.find((lot) => lot.id === req.params.id);
-  if (!source) return res.status(404).send('Nie znaleziono transzy.');
+  if (!source) {
+    return res.status(404).send('Nie znaleziono transzy.');
+  }
   const targetCode = String(req.body.series_code || '').toUpperCase();
   let params = store.bondSeriesParams[targetCode];
-  if (!params) { try { params = await fetchBondSeriesParams(targetCode); } catch { params = null; } }
-  if (params) store.bondSeriesParams[targetCode] = params;
-  if (!params) return res.redirect('/bonds/?error=series');
+  if (!params) {
+    try {
+      params = await fetchBondSeriesParams(targetCode);
+    } catch {
+      params = null;
+    }
+  }
+  if (params) {
+    store.bondSeriesParams[targetCode] = params;
+  }
+  if (!params) {
+    return res.redirect('/bonds/?error=series');
+  }
   const date = maturityDateForRoll(source, store.bondSeriesParams[source.series_code]);
-  store.bondLots.push({ ...validateBondLot({ series_code: targetCode, purchase_date: date, quantity: source.quantity, unit_price: 99.9, tax_wrapper: source.tax_wrapper, broker: source.broker }, store.bondSeriesParams), id: crypto.randomUUID(), portfolio_id: source.portfolio_id || 'default', status: 'ACTIVE', redemption_date: null, rolled_from: source.id });
-  source.status = 'REDEEMED'; source.redemption_date = date;
+  store.bondLots.push({
+    ...validateBondLot(
+      {
+        series_code: targetCode,
+        purchase_date: date,
+        quantity: source.quantity,
+        unit_price: 99.9,
+        tax_wrapper: source.tax_wrapper,
+        broker: source.broker,
+      },
+      store.bondSeriesParams,
+    ),
+    id: crypto.randomUUID(),
+    portfolio_id: source.portfolio_id || 'default',
+    status: 'ACTIVE',
+    redemption_date: null,
+    rolled_from: source.id,
+  });
+  source.status = 'REDEEMED';
+  source.redemption_date = date;
   persistStore();
   return res.redirect('/bonds/');
 });
@@ -469,7 +653,7 @@ app.get('/wealth/new/', (req, res) => {
   return res.render('wealth/form', { ...viewData, title: 'Dodaj moduł' });
 });
 
-app.post('/wealth/new/', upload.none(), (req, res) => {
+app.post('/wealth/new/', moderateLimiter, upload.none(), (req, res) => {
   const isAjax = req.get('X-Requested-With') === 'XMLHttpRequest';
   const name = String(req.body.name || '').trim();
   const description = String(req.body.description || '').trim();
@@ -481,9 +665,7 @@ app.post('/wealth/new/', upload.none(), (req, res) => {
   if (!name) {
     error = 'Nazwa modułu jest wymagana.';
   } else if (
-    store.modules.some(
-      (m) => !m.archived_on && m.name.toLowerCase() === name.toLowerCase()
-    )
+    store.modules.some((m) => !m.archived_on && m.name.toLowerCase() === name.toLowerCase())
   ) {
     error = 'Aktywny moduł o takiej nazwie już istnieje.';
   }
@@ -496,6 +678,7 @@ app.post('/wealth/new/', upload.none(), (req, res) => {
       active_from: valuationDate,
       archived_on: null,
       valuations: [],
+      color_index: store.modules.length % 6,
     };
     try {
       saveValuation(newMod, {
@@ -505,7 +688,9 @@ app.post('/wealth/new/', upload.none(), (req, res) => {
       });
       store.modules.push(newMod);
       persistStore();
-      if (isAjax) return res.json({ ok: true });
+      if (isAjax) {
+        return res.json({ ok: true });
+      }
       return res.redirect(`/wealth/${newMod.id}/`);
     } catch (err) {
       error = err.message;
@@ -529,7 +714,7 @@ app.post('/wealth/new/', upload.none(), (req, res) => {
 app.all('/wealth/calculators/', (req, res) => res.redirect(301, '/wealth/insights/'));
 
 // Insights and allocation plan
-app.all('/wealth/insights/', (req, res) => {
+app.all('/wealth/insights/', moderateLimiter, (req, res) => {
   let error = null;
   if (req.method === 'POST') {
     const action = String(req.body.action || '');
@@ -546,13 +731,20 @@ app.all('/wealth/insights/', (req, res) => {
       const name = String(req.body.name || '').trim();
       const amount = Number(String(req.body.amount || '').replace(',', '.'));
       const deadline = String(req.body.deadline || '').trim();
-      if (name && Number.isFinite(amount) && amount > 0 && (!deadline || isValidISODate(deadline))) {
+      if (
+        name &&
+        Number.isFinite(amount) &&
+        amount > 0 &&
+        (!deadline || isValidISODate(deadline))
+      ) {
         store.preferences.named_goals.push({ name, amount, deadline });
         persistStore();
       } else {
         error = 'Podaj nazwę, dodatnią kwotę i poprawny termin celu.';
       }
-      if (!error) return res.redirect('/wealth/insights/');
+      if (!error) {
+        return res.redirect('/wealth/insights/');
+      }
     }
     if (action === 'plan') {
       const stocks = Number(String(req.body.stocks || '').replace(',', '.'));
@@ -561,9 +753,12 @@ app.all('/wealth/insights/', (req, res) => {
       const other = Number(String(req.body.other || '').replace(',', '.'));
       const tolerance = Number(String(req.body.tolerance || '5').replace(',', '.'));
       const sum = stocks + bonds + cash + other;
-      if (![stocks, bonds, cash, other, tolerance].every(Number.isFinite) ||
-          [stocks, bonds, cash, other].some((value) => value < 0 || value > 100) ||
-          tolerance < 0 || tolerance > 100) {
+      if (
+        ![stocks, bonds, cash, other, tolerance].every(Number.isFinite) ||
+        [stocks, bonds, cash, other].some((value) => value < 0 || value > 100) ||
+        tolerance < 0 ||
+        tolerance > 100
+      ) {
         error = 'Udziały i tolerancja muszą mieścić się w zakresie 0–100%.';
       } else if (Math.abs(sum - 100) > 0.01) {
         error = 'Suma udziałów musi wynosić 100%.';
@@ -590,7 +785,9 @@ app.all('/wealth/insights/', (req, res) => {
   for (const c of state.components) {
     const category = overrides[c.name] || classifyComponent(c);
     components.push({ name: c.name, category });
-    if (c.value === null) continue;
+    if (c.value === null) {
+      continue;
+    }
     totals[category] += c.value;
   }
 
@@ -628,10 +825,12 @@ app.all('/wealth/insights/', (req, res) => {
 });
 
 // Wealth module detail
-app.all('/wealth/:id/', (req, res) => {
+app.all('/wealth/:id/', moderateLimiter, (req, res) => {
   const id = Number(req.params.id);
   const mod = store.modules.find((m) => m.id === id);
-  if (!mod) return res.status(404).send('Nie znaleziono modułu.');
+  if (!mod) {
+    return res.status(404).send('Nie znaleziono modułu.');
+  }
 
   let error = null;
   if (req.method === 'POST') {
@@ -670,10 +869,12 @@ app.all('/wealth/:id/', (req, res) => {
 });
 
 // Edit wealth module
-app.all('/wealth/:id/edit/', (req, res) => {
+app.all('/wealth/:id/edit/', moderateLimiter, (req, res) => {
   const id = Number(req.params.id);
   const mod = store.modules.find((m) => m.id === id);
-  if (!mod) return res.status(404).send('Nie znaleziono modułu.');
+  if (!mod) {
+    return res.status(404).send('Nie znaleziono modułu.');
+  }
 
   let error = null;
   if (req.method === 'POST') {
@@ -683,7 +884,7 @@ app.all('/wealth/:id/edit/', (req, res) => {
       error = 'Nazwa modułu jest wymagana.';
     } else if (
       store.modules.some(
-        (m) => m.id !== mod.id && !m.archived_on && m.name.toLowerCase() === name.toLowerCase()
+        (m) => m.id !== mod.id && !m.archived_on && m.name.toLowerCase() === name.toLowerCase(),
       )
     ) {
       error = 'Aktywny moduł o takiej nazwie już istnieje.';
@@ -707,10 +908,12 @@ app.all('/wealth/:id/edit/', (req, res) => {
 });
 
 // Archive wealth module
-app.post('/wealth/:id/archive/', (req, res) => {
+app.post('/wealth/:id/archive/', moderateLimiter, (req, res) => {
   const id = Number(req.params.id);
   const mod = store.modules.find((m) => m.id === id);
-  if (!mod) return res.status(404).send('Nie znaleziono modułu.');
+  if (!mod) {
+    return res.status(404).send('Nie znaleziono modułu.');
+  }
   if (!mod.archived_on) {
     mod.archived_on = todayISO();
     persistStore();
@@ -731,7 +934,14 @@ app.get('/dividends/', (req, res) => {
 
   const summary = getDividendSummary(year);
   const quarters = getQuarterlyDividends(chartYear);
-  const years = [...new Set(store.transactions.filter((tx) => tx.type === 'DIVIDEND').map((tx) => Number(tx.transaction_date.slice(0, 4))).filter((value) => value >= 2000))].sort((a, b) => b - a);
+  const years = [
+    ...new Set(
+      store.transactions
+        .filter((tx) => tx.type === 'DIVIDEND')
+        .map((tx) => Number(tx.transaction_date.slice(0, 4)))
+        .filter((value) => value >= 2000),
+    ),
+  ].sort((a, b) => b - a);
 
   res.render('transactions/dividends', {
     year,
@@ -748,7 +958,7 @@ app.get('/imports/xtb/', (req, res) => {
   res.render('imports/upload', { accounts: store.accounts, error: null });
 });
 
-app.post('/imports/xtb/', upload.single('report'), async (req, res) => {
+app.post('/imports/xtb/', strictLimiter, upload.single('report'), async (req, res) => {
   try {
     if (!req.file) {
       return res.render('imports/upload', {
@@ -760,7 +970,7 @@ app.post('/imports/xtb/', upload.single('report'), async (req, res) => {
       req.file.buffer,
       req.file.originalname,
       String(req.body.account || ''),
-      String(req.body.base_currency || 'PLN')
+      String(req.body.base_currency || 'PLN'),
     );
     const token = crypto.randomBytes(16).toString('hex');
     const draft = { token, analysis, createdAt: Date.now() };
@@ -777,11 +987,13 @@ app.post('/imports/xtb/', upload.single('report'), async (req, res) => {
 
 app.get('/imports/xtb/:token/', (req, res) => {
   const draft = findImportDraft(req.params.token);
-  if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
+  if (!draft) {
+    return res.status(404).send('Podgląd wygasł lub nie istnieje.');
+  }
   const a = draft.analysis;
   const acc = store.accounts.find((x) => x.id === a.account_id);
   const duplicate = store.importBatches.some(
-    (b) => b.account_id === a.account_id && b.file_sha256 === a.sha256
+    (b) => b.account_id === a.account_id && b.file_sha256 === a.sha256,
   );
   res.render('imports/preview', {
     draft,
@@ -793,43 +1005,78 @@ app.get('/imports/xtb/:token/', (req, res) => {
 
 app.post('/imports/xtb/:token/commit/', (req, res) => {
   const draft = findImportDraft(req.params.token);
-  if (!draft) return res.status(404).send('Podgląd wygasł lub nie istnieje.');
+  if (!draft) {
+    return res.status(404).send('Podgląd wygasł lub nie istnieje.');
+  }
   const a = draft.analysis;
 
   // Keep dated snapshots for NAV history; replace only the same report date.
-  store.importBatches = store.importBatches.filter((b) => !(b.account_id === a.account_id && b.report_date === a.report_date && b.file_sha256 !== a.sha256));
+  store.importBatches = store.importBatches.filter(
+    (b) =>
+      !(
+        b.account_id === a.account_id &&
+        b.report_date === a.report_date &&
+        b.file_sha256 !== a.sha256
+      ),
+  );
 
-  const legacyPlnBatch = a.account_id === 'xtb-pln'
-    ? store.importBatches.find((b) => b.account_id === 'demo-xtb' && b.file_sha256 === a.sha256 && /^PLN_/i.test(b.file_name || ''))
-    : null;
+  const legacyPlnBatch =
+    a.account_id === 'xtb-pln'
+      ? store.importBatches.find(
+          (b) =>
+            b.account_id === 'demo-xtb' &&
+            b.file_sha256 === a.sha256 &&
+            /^PLN_/i.test(b.file_name || ''),
+        )
+      : null;
   const duplicate = store.importBatches.some(
-    (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256
+    (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256,
   );
   if (duplicate) {
     // Re-importing the same file after a parser correction must refresh the
     // stored snapshot and transactions; otherwise the duplicate guard leaves
     // stale dividend metadata (including ticker and instrument name).
     const existingBatch = store.importBatches.find(
-      (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256
+      (b) => (b.account_id === a.account_id || b === legacyPlnBatch) && b.file_sha256 === a.sha256,
     );
     if (existingBatch && legacyPlnBatch) {
       existingBatch.account_id = 'xtb-pln';
       if (!store.accounts.some((acc) => acc.id === 'xtb-pln')) {
-        store.accounts.push({ id: 'xtb-pln', label: 'XTB · portfel PLN', broker: 'XTB', base_currency: 'PLN' });
+        store.accounts.push({
+          id: 'xtb-pln',
+          label: 'XTB · portfel PLN',
+          broker: 'XTB',
+          base_currency: 'PLN',
+        });
       }
       store.transactions.forEach((tx) => {
-        if (tx.account_id === 'demo-xtb' && tx.source === 'report') tx.account_id = 'xtb-pln';
+        if (tx.account_id === 'demo-xtb' && tx.source === 'report') {
+          tx.account_id = 'xtb-pln';
+        }
       });
     }
     if (existingBatch) {
-      const previousAccounts = new Set([a.account_id, existingBatch.account_id, legacyPlnBatch ? 'demo-xtb' : null].filter(Boolean));
+      const previousAccounts = new Set(
+        [a.account_id, existingBatch.account_id, legacyPlnBatch ? 'demo-xtb' : null].filter(
+          Boolean,
+        ),
+      );
       const hashPrefix = a.sha256.slice(0, 10);
-      const transactionPrefixes = [...previousAccounts].map((accountId) => `imp-${accountId}-${hashPrefix}-`);
-      store.transactions = store.transactions.filter((tx) =>
-        tx.source !== 'report' || !transactionPrefixes.some((prefix) => String(tx.id || '').startsWith(prefix))
+      const transactionPrefixes = [...previousAccounts].map(
+        (accountId) => `imp-${accountId}-${hashPrefix}-`,
+      );
+      store.transactions = store.transactions.filter(
+        (tx) =>
+          tx.source !== 'report' ||
+          !transactionPrefixes.some((prefix) => String(tx.id || '').startsWith(prefix)),
       );
       a.transactions.forEach((tx, idx) => {
-        store.transactions.push({ id: `imp-${a.account_id}-${hashPrefix}-${idx}`, account_id: a.account_id, ...tx, source: 'report' });
+        store.transactions.push({
+          id: `imp-${a.account_id}-${hashPrefix}-${idx}`,
+          account_id: a.account_id,
+          ...tx,
+          source: 'report',
+        });
       });
       existingBatch.positions = a.position_snapshots;
       existingBatch.cash_pln = a.account_cash_balance_pln ?? 0;
@@ -845,10 +1092,10 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
         a.account_id === 'xtb-ike'
           ? 'XTB IKE'
           : a.account_id === 'xtb-pln'
-          ? 'XTB · portfel PLN'
-          : a.account_id === 'xtb-ikze'
-          ? 'XTB IKZE'
-          : `XTB (${a.account_id})`;
+            ? 'XTB · portfel PLN'
+            : a.account_id === 'xtb-ikze'
+              ? 'XTB IKZE'
+              : `XTB (${a.account_id})`;
       store.accounts.push({
         id: a.account_id,
         label,
@@ -875,9 +1122,34 @@ app.post('/imports/xtb/:token/commit/', (req, res) => {
       cash_known: a.account_cash_balance_pln !== null,
     });
     a.transactions.forEach((tx, idx) => {
-      const signature = [a.account_id, tx.type, tx.transaction_date, Number(tx.amount).toFixed(2), tx.source_type || '', tx.ticker || ''].join('|');
-      const exists = store.transactions.some((old) => old.source === 'report' && [old.account_id, old.type, old.transaction_date, Number(old.amount).toFixed(2), old.source_type || '', old.ticker || ''].join('|') === signature);
-      if (!exists) store.transactions.push({ id: `imp-${a.account_id}-${a.sha256.slice(0, 10)}-${idx}`, account_id: a.account_id, ...tx, source: 'report' });
+      const signature = [
+        a.account_id,
+        tx.type,
+        tx.transaction_date,
+        Number(tx.amount).toFixed(2),
+        tx.source_type || '',
+        tx.ticker || '',
+      ].join('|');
+      const exists = store.transactions.some(
+        (old) =>
+          old.source === 'report' &&
+          [
+            old.account_id,
+            old.type,
+            old.transaction_date,
+            Number(old.amount).toFixed(2),
+            old.source_type || '',
+            old.ticker || '',
+          ].join('|') === signature,
+      );
+      if (!exists) {
+        store.transactions.push({
+          id: `imp-${a.account_id}-${a.sha256.slice(0, 10)}-${idx}`,
+          account_id: a.account_id,
+          ...tx,
+          source: 'report',
+        });
+      }
     });
     persistStore();
   }
@@ -893,7 +1165,9 @@ app.use('/api', (req, res) => {
 
 app.use((err, req, res, next) => {
   console.error(`Request failed: ${err.message}`);
-  if (res.headersSent) return next(err);
+  if (res.headersSent) {
+    return next(err);
+  }
   res.status(500).send('Nie udało się wykonać operacji. Sprawdź log aplikacji i stan zapisu.');
 });
 

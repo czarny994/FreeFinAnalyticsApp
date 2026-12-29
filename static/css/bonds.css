@@ -1,28 +1,175 @@
-.bond-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
-.bond-kpis > div { display:grid; gap:8px; }
-.bond-kpis strong { font:700 22px var(--mono); color:var(--ink); }
-.bond-kpis small { color:var(--ink-muted); font-size:11px; }
-.bond-form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; gap:14px; }
-.bond-form label,.bond-roll { display:grid; gap:6px; color:var(--ink-muted); font-size:12px; }
-.bond-form input,.bond-form select,.bond-roll select { width:100%; min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:7px; color:var(--ink); background:var(--surface-subtle); }
-.bond-table-wrap { overflow:auto; }
-.bond-table { width:100%; min-width:960px; border-collapse:collapse; font:12px var(--mono); }
-.bond-table th,.bond-table td { text-align:left; padding:12px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
-.bond-table th { color:var(--ink-muted); font-size:10px; text-transform:uppercase; }
-.bond-table td small { display:block; margin-top:5px; color:var(--ink-muted); }
-.bond-roll { display:flex; align-items:center; gap:10px; margin-top:8px; }
-.bond-calendar-subtitle { margin:5px 0 0; color:var(--ink-muted); font-size:11px; }
-.bond-calendar-empty { padding:18px; border:1px dashed var(--border); border-radius:8px; color:var(--ink-muted); text-align:center; }
-.bond-events { display:flex; align-items:stretch; gap:12px; list-style:none; padding:12px 4px 10px; margin:0; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:thin; }
-.bond-event { display:grid; grid-template-rows:34px 24px auto; align-content:start; align-items:start; gap:0; flex:0 0 204px; min-height:126px; padding:12px; position:relative; background:var(--surface-subtle); border:1px solid var(--border); border-radius:10px; }
-.bond-event:not(:last-child)::after { content:""; position:absolute; left:calc(100% + 1px); top:56px; width:12px; height:2px; background:var(--border); }
-.bond-event-date,.bond-event-details { display:grid; gap:4px; }
-.bond-event-date strong { color:var(--ink); font:700 12px var(--mono); white-space:nowrap; }
-.bond-event-date small,.bond-event-details small { color:var(--ink-muted); font-size:10px; }
-.bond-event-marker { width:10px; height:10px; margin:2px 0 0 1px; border-radius:50%; background:var(--green); box-shadow:0 0 0 4px var(--green-tint); z-index:1; }
-.bond-event-details strong { font-size:12px; }
-.bond-event-tag { padding:4px 7px; border:1px solid var(--border); border-radius:5px; color:var(--ink-muted); font:600 9px var(--mono); letter-spacing:.04em; }
-@media(max-width:600px) { .bond-event { flex-basis:176px; } }
-@media(max-width:1000px){.bond-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.bond-form{grid-template-columns:1fr 1fr}}
-@media(max-width:480px){.bond-kpis,.bond-form{grid-template-columns:1fr}}
+.bond-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.bond-kpis > div {
+  display: grid;
+  gap: 8px;
+}
+.bond-kpis strong {
+  font: 700 22px var(--mono);
+  color: var(--ink);
+}
+.bond-kpis small {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.bond-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+}
+.bond-form label,
+.bond-roll {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.bond-form input,
+.bond-form select,
+.bond-roll select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface-subtle);
+}
+.bond-table-wrap {
+  overflow: auto;
+}
+.bond-table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+  font: 12px var(--mono);
+}
+.bond-table th,
+.bond-table td {
+  text-align: left;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.bond-table th {
+  color: var(--ink-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.bond-table td small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-muted);
+}
+.bond-roll {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.bond-calendar-subtitle {
+  margin: 5px 0 0;
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.bond-calendar-empty {
+  padding: 18px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.bond-events {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  list-style: none;
+  padding: 12px 4px 10px;
+  margin: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.bond-event {
+  display: grid;
+  grid-template-rows: 34px 24px auto;
+  align-content: start;
+  align-items: start;
+  gap: 0;
+  flex: 0 0 204px;
+  min-height: 126px;
+  padding: 12px;
+  position: relative;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.bond-event:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 1px);
+  top: 56px;
+  width: 12px;
+  height: 2px;
+  background: var(--border);
+}
+.bond-event-date,
+.bond-event-details {
+  display: grid;
+  gap: 4px;
+}
+.bond-event-date strong {
+  color: var(--ink);
+  font: 700 12px var(--mono);
+  white-space: nowrap;
+}
+.bond-event-date small,
+.bond-event-details small {
+  color: var(--ink-muted);
+  font-size: 10px;
+}
+.bond-event-marker {
+  width: 10px;
+  height: 10px;
+  margin: 2px 0 0 1px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 4px var(--green-tint);
+  z-index: 1;
+}
+.bond-event-details strong {
+  font-size: 12px;
+}
+.bond-event-tag {
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--ink-muted);
+  font: 600 9px var(--mono);
+  letter-spacing: 0.04em;
+}
+@media (max-width: 600px) {
+  .bond-event {
+    flex-basis: 176px;
+  }
+}
+@media (max-width: 1000px) {
+  .bond-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .bond-form {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .bond-kpis,
+  .bond-form {
+    grid-template-columns: 1fr;
+  }
+}

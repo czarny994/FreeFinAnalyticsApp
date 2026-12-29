@@ -35,7 +35,9 @@ function addProjectContents(archive) {
   for (const item of ROOT_FILES) {
     const abs = path.join(ROOT_DIR, item.name);
     if (!fs.existsSync(abs)) {
-      if (item.optional) continue;
+      if (item.optional) {
+        continue;
+      }
       throw new Error(`Brak wymaganego pliku do spakowania: ${item.name}`);
     }
     archive.file(abs, {
@@ -46,7 +48,9 @@ function addProjectContents(archive) {
 
   for (const dir of INCLUDE_DIRS) {
     const absDir = path.join(ROOT_DIR, dir);
-    if (!fs.existsSync(absDir)) continue;
+    if (!fs.existsSync(absDir)) {
+      continue;
+    }
     archive.directory(absDir, path.posix.join(archiveRoot, dir));
   }
 }
@@ -58,7 +62,9 @@ function buildArchive(outPath, format, options = {}) {
 
     output.on('close', () => resolve(archive.pointer()));
     archive.on('warning', (err) => {
-      if (err.code !== 'ENOENT') reject(err);
+      if (err.code !== 'ENOENT') {
+        reject(err);
+      }
     });
     archive.on('error', reject);
 

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+.git/
+.hermes/
+*.zip
+*.tar.gz
+demo/*.png
+package-lock.json
+static/js/i18n.js
+tests/e2e/

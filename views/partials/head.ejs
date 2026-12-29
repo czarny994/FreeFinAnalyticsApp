@@ -12,12 +12,12 @@
   <link rel="stylesheet" href="/static/css/history-chart.css?v=5">
   <link rel="stylesheet" href="/static/css/benchmark.css?v=1">
   <link rel="stylesheet" href="/static/css/module-form.css?v=22">
-  <link rel="stylesheet" href="/static/css/wealth-dashboard.css?v=16">
-  <link rel="stylesheet" href="/static/css/sidebar.css?v=7">
+  <link rel="stylesheet" href="/static/css/wealth-dashboard.css?v=23">
+  <link rel="stylesheet" href="/static/css/sidebar.css?v=8">
   <link rel="stylesheet" href="/static/css/bonds.css?v=1">
-  <link rel="stylesheet" href="/static/css/allocation.css?v=3">
+  <link rel="stylesheet" href="/static/css/allocation.css?v=4">
   <link rel="stylesheet" href="/static/css/data-settings.css?v=1">
-  <link rel="stylesheet" href="/static/css/dashboard-editor.css?v=10">
+  <link rel="stylesheet" href="/static/css/dashboard-editor.css?v=11">
 </head>
 <body>
   <aside class="app-sidebar">
@@ -27,10 +27,11 @@
     </a>
     <form class="language-switch" method="post" action="/settings/language/">
       <label for="language-choice"><%= typeof language !== 'undefined' && language === 'en' ? 'Language' : 'Język' %></label>
-      <select id="language-choice" name="language" onchange="this.form.submit()" aria-label="<%= typeof language !== 'undefined' && language === 'en' ? 'Choose language' : 'Wybierz język' %>">
+      <select id="language-choice" name="language" aria-label="<%= typeof language !== 'undefined' && language === 'en' ? 'Choose language' : 'Wybierz język' %>" onchange="this.form.submit()">
         <option value="pl" <%= typeof language === 'undefined' || language !== 'en' ? 'selected' : '' %>>Polski</option>
         <option value="en" <%= typeof language !== 'undefined' && language === 'en' ? 'selected' : '' %>>English</option>
       </select>
+      <button type="submit"><%= typeof language !== 'undefined' && language === 'en' ? 'Change' : 'Zmień' %></button>
     </form>
     <nav class="sidebar-nav" aria-label="Nawigacja główna">
       <a class="sidebar-link <%= activeNav === 'portfolio' ? 'is-active' : '' %>" href="/" <%- activeNav === 'portfolio' ? 'aria-current="page"' : '' %>>

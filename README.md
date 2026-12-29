@@ -15,12 +15,12 @@ By default Docker Compose binds port `3000` to `127.0.0.1` only so private finan
 
 Manage the app from the project folder:
 
-| Command | Windows | macOS / Linux |
-| --- | --- | --- |
-| Start or update | `start.bat` | `./start.sh` |
-| Status | `start.bat status` | `./start.sh status` |
-| Follow logs | `start.bat logs` | `./start.sh logs` |
-| Stop | `start.bat stop` | `./start.sh stop` |
+| Command                | Windows             | macOS / Linux        |
+| ---------------------- | ------------------- | -------------------- |
+| Start or update        | `start.bat`         | `./start.sh`         |
+| Status                 | `start.bat status`  | `./start.sh status`  |
+| Follow logs            | `start.bat logs`    | `./start.sh logs`    |
+| Stop                   | `start.bat stop`    | `./start.sh stop`    |
 | Build release archives | `start.bat package` | `./start.sh package` |
 
 `stop` stops and removes the container, but keeps the `freefinanalytics_data` volume. Start again with the default command. Do not run `docker compose down -v` unless you intend to delete the stored data.
@@ -47,31 +47,37 @@ Modules are custom asset entries for things that are not automatically imported 
 All screenshots below show the application populated with demo data.
 
 ### Dashboard overview
+
 <img src="demo/screenshot_1.png" alt="Dashboard overview with wealth summary, allocation charts, and history" width="800" />
 
 Main dashboard with total net worth summary, wealth goal widget, asset structure and XTB concentration charts, ETF vs. stocks split, and total wealth history chart.
 
 ### Benchmark and quarterly dividends
+
 <img src="demo/screenshot_2.png" alt="Portfolio vs S&P 500 benchmark, quarterly dividends, and XTB account positions" width="800" />
 
 Flow-adjusted portfolio return compared against S&P 500 Total Return, quarterly net dividend summary, and the imported XTB account table.
 
 ### XTB account details and performance metrics
+
 <img src="demo/screenshot_3.png" alt="XTB account positions and performance metrics including TWR, XIRR, and volatility" width="800" />
 
 Open XTB positions breakdown together with portfolio performance indicators (TWR, XIRR, CAGR, Max Drawdown, annualized volatility, and Sharpe/Sortino ratios).
 
 ### Wealth modules
+
 <img src="demo/screenshot_4.png" alt="Custom wealth modules with sparkline history charts" width="800" />
 
 Custom asset modules for tracking non-XTB wealth (savings account, term deposit, real estate) with search, built-in usage guide, and mini value-history charts.
 
 ### Allocation plan and savings
+
 <img src="demo/screenshot_5.png" alt="Target allocation plan and yearly savings overview" width="800" />
 
 Target asset-class allocation table with deviation tracking and editing form, paired with yearly savings totals and monthly averages.
 
 ### Dividends history
+
 <img src="demo/screenshot_6.png" alt="Dividends summary, quarterly bar chart, and payout history table" width="800" />
 
 Dividend analytics view featuring gross, tax, and net totals, quarterly payout bars, and a sortable payout history table.
@@ -111,12 +117,12 @@ Domyślnie Docker Compose wystawia port `3000` wyłącznie na `127.0.0.1`, aby p
 
 Polecenia uruchamiaj w katalogu projektu:
 
-| Polecenie | Windows | macOS / Linux |
-| --- | --- | --- |
-| Uruchom lub zaktualizuj | `start.bat` | `./start.sh` |
-| Status | `start.bat status` | `./start.sh status` |
-| Pokaż logi | `start.bat logs` | `./start.sh logs` |
-| Zatrzymaj | `start.bat stop` | `./start.sh stop` |
+| Polecenie                   | Windows             | macOS / Linux        |
+| --------------------------- | ------------------- | -------------------- |
+| Uruchom lub zaktualizuj     | `start.bat`         | `./start.sh`         |
+| Status                      | `start.bat status`  | `./start.sh status`  |
+| Pokaż logi                  | `start.bat logs`    | `./start.sh logs`    |
+| Zatrzymaj                   | `start.bat stop`    | `./start.sh stop`    |
 | Zbuduj paczki dystrybucyjne | `start.bat package` | `./start.sh package` |
 
 `stop` zatrzymuje i usuwa kontener, ale zachowuje wolumen `freefinanalytics_data`. Aby ponownie uruchomić aplikację, użyj domyślnego polecenia. Nie uruchamiaj `docker compose down -v`, jeśli nie chcesz usunąć zapisanych danych.
@@ -143,31 +149,37 @@ Moduły to własne wpisy aktywów, których aplikacja nie importuje automatyczni
 Poniższe zrzuty ekranu przedstawiają aplikację z przykładowymi danymi demonstracyjnymi.
 
 ### Przegląd majątku (Dashboard)
+
 <img src="demo/screenshot_1.png" alt="Dashboard z podsumowaniem majątku, wykresami alokacji i historią wartości" width="800" />
 
 Główny widok z podsumowaniem całkowitej wartości majątku, celem majątkowym, wykresami struktury majątku i koncentracji XTB, podziałem ETF/akcje oraz wykresem czasowym.
 
 ### Benchmark i dywidendy kwartalne
+
 <img src="demo/screenshot_2.png" alt="Porównanie portfela z S&P 500, dywidendy kwartalne i pozycje XTB" width="800" />
 
 Wynik portfela skorygowany o przepływy na tle indeksu S&P 500 Total Return, kwartalne podsumowanie dywidend netto oraz tabela pozycji z rachunku XTB.
 
 ### Szczegóły rachunku XTB i wskaźniki efektywności
+
 <img src="demo/screenshot_3.png" alt="Tabela pozycji XTB oraz wskaźniki TWR, XIRR i zmienność" width="800" />
 
 Lista otwartych pozycji XTB wraz ze wskaźnikami wyniku i ryzyka (TWR, XIRR, CAGR, Max Drawdown, zmienność annualizowana oraz Sharpe/Sortino).
 
 ### Moduły majątku
+
 <img src="demo/screenshot_4.png" alt="Moduły własnych aktywów z wykresami historii wartości" width="800" />
 
 Własne moduły do śledzenia składników majątku spoza XTB (konto oszczędnościowe, lokata, nieruchomość) z wyszukiwarką, krótkim przewodnikiem i wykresami zmian w czasie.
 
 ### Alokacja, plan i oszczędności
+
 <img src="demo/screenshot_5.png" alt="Plan docelowej alokacji oraz podsumowanie rocznych oszczędności" width="800" />
 
 Tabela docelowej alokacji klas aktywów z odchyleniami i formularzem edycji oraz zestawienie rocznych oszczędności i średniej miesięcznej.
 
 ### Historia dywidend
+
 <img src="demo/screenshot_6.png" alt="Podsumowanie dywidend, wykres kwartalny i tabela wypłat" width="800" />
 
 Widok wypłat dywidend z podsumowaniem brutto, podatku i netto, wykresem kwartalnym oraz sortowalną tabelą historii wypłat.

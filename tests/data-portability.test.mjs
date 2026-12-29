@@ -13,7 +13,12 @@ let server;
 
 test('data backup exports, validates and restores state with a safety copy', async (t) => {
   server = spawn('node', ['server.js'], {
-    env: { ...process.env, PORT: String(port), ANALIZATOR_DB_PATH: dbPath, ANALIZATOR_ENV: 'production' },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      ANALIZATOR_DB_PATH: dbPath,
+      ANALIZATOR_ENV: 'production',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   await new Promise((resolve, reject) => {
@@ -21,10 +26,18 @@ test('data backup exports, validates and restores state with a safety copy', asy
     const timer = setTimeout(() => reject(new Error(`startup timeout: ${output}`)), 15000);
     server.stdout.on('data', (chunk) => {
       output += String(chunk);
-      if (output.includes('listening')) { clearTimeout(timer); resolve(); }
+      if (output.includes('listening')) {
+        clearTimeout(timer);
+        resolve();
+      }
     });
-    server.stderr.on('data', (chunk) => { output += String(chunk); });
-    server.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited ${code}: ${output}`)); });
+    server.stderr.on('data', (chunk) => {
+      output += String(chunk);
+    });
+    server.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`server exited ${code}: ${output}`));
+    });
   });
   t.after(() => {
     server?.kill('SIGTERM');
@@ -46,7 +59,11 @@ test('data backup exports, validates and restores state with a safety copy', asy
   const invalidForm = new FormData();
   invalidForm.set('confirm', 'yes');
   invalidForm.set('backup', new Blob(['{"schemaVersion":1,"modules":"bad"}']), 'bad.json');
-  const invalid = await fetch(`${base}/settings/data/import/`, { method: 'POST', body: invalidForm, redirect: 'manual' });
+  const invalid = await fetch(`${base}/settings/data/import/`, {
+    method: 'POST',
+    body: invalidForm,
+    redirect: 'manual',
+  });
   assert.equal(invalid.status, 400);
   assert.equal(fs.readFileSync(dbPath, 'utf8'), originalBytes);
 
@@ -54,7 +71,11 @@ test('data backup exports, validates and restores state with a safety copy', asy
   const validForm = new FormData();
   validForm.set('confirm', 'yes');
   validForm.set('backup', new Blob([JSON.stringify(backup)]), 'portfolio.json');
-  const restored = await fetch(`${base}/settings/data/import/`, { method: 'POST', body: validForm, redirect: 'manual' });
+  const restored = await fetch(`${base}/settings/data/import/`, {
+    method: 'POST',
+    body: validForm,
+    redirect: 'manual',
+  });
   assert.equal(restored.status, 303);
   assert.match(restored.headers.get('location'), /imported/);
   const after = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
@@ -64,7 +85,10 @@ test('data backup exports, validates and restores state with a safety copy', asy
   // Cross-site POST to /settings/language/ must be blocked by CSRF guard
   const csrf = await fetch(`${base}/settings/language/`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'cross-site' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Sec-Fetch-Site': 'cross-site',
+    },
     body: 'language=pl',
     redirect: 'manual',
   });
@@ -73,7 +97,10 @@ test('data backup exports, validates and restores state with a safety copy', asy
   // Protocol-relative referer must not cause open redirect
   const redir = await fetch(`${base}/settings/language/`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Referer': '//evil.example/phish' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Referer: '//evil.example/phish',
+    },
     body: 'language=pl',
     redirect: 'manual',
   });
